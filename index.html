@@ -240,6 +240,12 @@ footer.rodape{background:var(--bordo);color:var(--creme);margin-top:56px}
 .selos-seg small{display:block;font-size:12px;opacity:.8;line-height:1.3}
 @media(min-width:900px){.selos-seg .wrap{grid-template-columns:repeat(4,auto);justify-content:space-between}.selos-seg b{font-size:14px}}
 .selos-seg+footer.rodape{margin-top:0}
+.aviso-cookies{position:fixed;z-index:60;left:12px;right:12px;bottom:12px;max-width:720px;margin:0 auto;background:var(--bordo);color:var(--creme);border-radius:14px;padding:14px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;box-shadow:0 12px 30px rgba(59,11,24,.3);font-size:13px;line-height:1.45}
+.aviso-cookies p{margin:0;flex:1 1 260px}
+.aviso-cookies a{color:var(--dourado-claro,#F3DF86)}
+.aviso-cookies div{display:flex;gap:8px;margin-left:auto}
+.aviso-cookies button{font:600 13px var(--sans);border-radius:999px;padding:8px 16px;cursor:pointer;border:1px solid rgba(245,235,202,.6);background:transparent;color:var(--creme)}
+.aviso-cookies button.ck-ok{background:var(--creme);color:var(--bordo);border-color:var(--creme)}
 .selos-mini{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px;margin:10px 0 2px;font-size:11.5px;color:var(--bordo);opacity:.85}
 .selos-mini span{display:inline-flex;align-items:center;gap:5px}
 .selos-mini svg{width:15px;height:15px;color:var(--carmim)}
@@ -1604,7 +1610,7 @@ function porId(id){ return PERFUMES.filter(function(x){return x.id===id;})[0]; }
 function pulaContador(){ document.querySelectorAll('.qtd-lista').forEach(function(q){ q.classList.remove('pulo'); void q.offsetWidth; q.classList.add('pulo'); }); }
 function mudouSel(){ salvaSel(); COTACAO=null; atualizaSel(); cotar(); guardaCarrinhoNaConta(); }
 function alternaSel(id){
-  var i=naSel(id); if(i>=0) SEL.splice(i,1); else SEL.push({id:id,q:1});
+  var i=naSel(id); if(i>=0) SEL.splice(i,1); else { SEL.push({id:id,q:1}); var pa=porId(id); if(pa) gaEv('add_to_cart',{currency:'BRL',value:pa.preco,items:[gaItem(pa,1)]}); }
   mudouSel(); pulaContador();
   if(i<0) abreLista(true); // acabou de adicionar: mostra o carrinho na lateral
 }
@@ -1730,6 +1736,7 @@ function api(caminho,dados){
   return fetch(API_LOJA+caminho,{method:dados===undefined?'GET':'POST',headers:h,body:dados===undefined?undefined:JSON.stringify(dados)})
     .then(function(r){ return r.json().catch(function(){return {};}).then(function(j){ if(!r.ok) throw new Error(j.erro||'Não foi possível falar com a loja agora.'); return j; }); });
 }
+function gaItens(){ return SEL.map(function(x){ var p=porId(x.id); return p?gaItem(p,x.q):null; }).filter(Boolean); }
 function pedidoAtual(){ return {itens:SEL.filter(function(s){return porId(s.id);}).map(function(s){return {id:s.id,quantidade:s.q};}), cupom:CUPOM, cep:CEP_FRETE, servico:SERVICO_FRETE||undefined}; }
 var tCotar=null, nCotar=0;
 function cotar(){ clearTimeout(tCotar); tCotar=setTimeout(cotarAgora,350); }
@@ -1794,6 +1801,7 @@ document.getElementById('sel-pagar').addEventListener('click',function(){
   m.textContent='';
   carregaPerfil().then(function(r){
     if(!r.completo){ pedeDadosParaComprar(); return; }
+    gaEv('begin_checkout',{currency:'BRL',value:gaItens().reduce(function(t,i){return t+i.price*i.quantity;},0),items:gaItens()});
     abreConfirmacao(r.perfil);
   }).catch(function(e){ if(/Entre na sua conta/.test(e.message)){ guardaSessao(''); marcaConta(); pedeLoginParaComprar(); return; } m.textContent=e.message; });
 });
@@ -1806,6 +1814,7 @@ function pagarAgora(metodo){
   var dados=pedidoAtual(); dados.metodo=metodo;
   api('/api/pagar',dados).then(function(j){
     if(!j.url) throw new Error('Não foi possível abrir o pagamento.');
+    try{ var gc=COTACAO&&!COTACAO.erro?(metodo==='pix'&&COTACAO.pix?COTACAO.pix.total:(COTACAO.cartao?COTACAO.cartao.total:COTACAO.total)):0; sessionStorage.setItem('hera_ga_pedido',JSON.stringify({pedido:j.pedido,valor:(gc||0)/100,itens:gaItens()})); }catch(e){}
     location.href=j.url;
   }).catch(function(e){ b.innerHTML=antes; document.getElementById('conf-pix').disabled=false; document.getElementById('conf-ok').disabled=false;
     if(/Entre na sua conta/.test(e.message)){ fechaConfirmacao(); guardaSessao(''); marcaConta(); pedeLoginParaComprar(); return; }
@@ -1990,6 +1999,7 @@ function mostrarProduto(id){
   document.getElementById('pr-vol').textContent = p.tipo === 'cofre' ? (p.composicao || 'Consultar') : (p.vol || 'Consultar');
   var nos = p.perfumistas || [];
   document.getElementById('pr-perf').textContent = nos.join(', ');
+  gaEv('view_item', {currency:'BRL', value:p.preco, items:[gaItem(p,1)]});
   document.getElementById('pr-perf-rot').textContent = nos.length > 1 ? 'PERFUMISTAS' : 'PERFUMISTA';
   document.getElementById('pr-perf-cx').style.display = nos.length ? '' : 'none';
   document.querySelector('.ficha').classList.toggle('sem-perf', !nos.length);
@@ -2121,6 +2131,34 @@ function soltarPenas(){ if(window.carrosselReinicia) window.carrosselReinicia();
   var topo=document.querySelector('header.topo');
   window.addEventListener('scroll',function(){ topo.classList.toggle('rolou', window.scrollY>8); },{passive:true});
 })();
+/* ---- Google Analytics (GA4) ----
+   GA_ID: código de medição do Analytics (começa com G-). Vazio = desligado (não carrega nada nem mostra o aviso de cookies).
+   Só carrega depois que a pessoa aceita os cookies (LGPD). A escolha fica guardada em 'hera_cookies' (aceito/recusado). */
+var GA_ID = '';
+var GA_ON = false;
+window.dataLayer = window.dataLayer || [];
+function gtag(){ dataLayer.push(arguments); }
+function gaEscolha(){ try { return localStorage.getItem('hera_cookies'); } catch(e) { return null; } }
+function gaCarrega(){
+  if (GA_ON || !GA_ID) return; GA_ON = true;
+  gtag('consent', 'default', {analytics_storage:'granted', ad_storage:'granted', ad_user_data:'granted', ad_personalization:'granted'});
+  var sc = document.createElement('script'); sc.async = true; sc.src = 'https://www.googletagmanager.com/gtag/js?id=' + GA_ID; document.head.appendChild(sc);
+  gtag('js', new Date()); gtag('config', GA_ID, {send_page_view:false});
+  gaPagina();
+}
+function gaEv(nome, dados){ if (GA_ON) gtag('event', nome, dados || {}); }
+function gaPagina(){ gaEv('page_view', {page_location: location.href, page_path: '/' + (location.hash || '#inicio').slice(1), page_title: document.title}); }
+function gaItem(p, q){ return {item_id: p.id, item_name: p.marca + ' ' + p.nome, item_brand: p.marca, item_category: p.familia_hera || '', item_variant: p.conc || '', price: p.preco, quantity: q || 1}; }
+function gaAviso(){
+  if (!GA_ID || gaEscolha()) return;
+  var d = document.createElement('div'); d.className = 'aviso-cookies'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Aviso de cookies');
+  d.innerHTML = '<p>Usamos cookies do Google Analytics para entender como o site é usado e melhorar a sua experiência. <a href="#privacidade">Saiba mais</a></p><div><button type="button" data-ck="recusado">Recusar</button><button type="button" data-ck="aceito" class="ck-ok">Aceitar</button></div>';
+  d.addEventListener('click', function(e){ var b = e.target.closest('[data-ck]'); if (!b) return; try { localStorage.setItem('hera_cookies', b.dataset.ck); } catch(x) {} d.remove(); if (b.dataset.ck === 'aceito') gaCarrega(); });
+  document.body.appendChild(d);
+}
+if (GA_ID && gaEscolha() === 'aceito') gaCarrega();
+window.addEventListener('hashchange', function(){ setTimeout(gaPagina, 50); });
+
 /* ---- volta do Mercado Pago: ?pagamento=aprovado|pendente|recusado ---- */
 var PG = {
   aprovado: {eyebrow:'Pagamento aprovado', titulo:'Obrigada! Seu pedido está confirmado.', texto:'Você vai receber o comprovante do Mercado Pago no seu e-mail. Em Minha conta, você acompanha a separação e o rastreio da entrega.', icone:'<path d="M5 12.5l4.5 4.5L19 7.5"/>'},
@@ -2150,11 +2188,13 @@ function mostrarPagamento(st){
   if (!st) return;
   q.forEach(function(v, k){ PG_PARAMS[k] = v; });
   if (st === 'aprovado') { SEL = []; CUPOM = ''; salvaSel(); }   // pedido pago: esvazia o carrinho
+  if (st === 'aprovado') { try { var gp = JSON.parse(sessionStorage.getItem('hera_ga_pedido') || 'null'); if (gp) { gaEv('purchase', {transaction_id: PG_PARAMS.external_reference || gp.pedido || '', currency: 'BRL', value: gp.valor, items: gp.itens}); if (GA_ON) sessionStorage.removeItem('hera_ga_pedido'); } } catch(e) {} }
   history.replaceState(null, '', location.pathname + '#pagamento/' + (PG[st] ? st : 'pendente'));
 })();
 
 /* ---- carrega a lista oficial de produtos e monta o site ---- */
 window.addEventListener('hashchange', rota);
+gaAviso();
 fetch('produtos.json', {cache: 'no-cache'})
   .then(function(r){ if (!r.ok) throw new Error(r.status); return r.json(); })
   .then(function(lista){
