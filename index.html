@@ -2134,7 +2134,8 @@ function soltarPenas(){ if(window.carrosselReinicia) window.carrosselReinicia();
 /* ---- Google Analytics (GA4) ----
    GA_ID: código de medição do Analytics (começa com G-). Vazio = desligado (não carrega nada nem mostra o aviso de cookies).
    Só carrega depois que a pessoa aceita os cookies (LGPD). A escolha fica guardada em 'hera_cookies' (aceito/recusado). */
-var GA_ID = '';
+var GA_OFICIAL = false; // false = no domínio oficial fica desligado até a política de privacidade ganhar o trecho do Google Analytics
+var GA_ID = (window.HERA_PREVIA || (!GA_OFICIAL && !/workers\.dev$|^localhost$|^127\.0\.0\.1$/.test(location.hostname))) ? '' : 'G-KXXH4BWWXD'; // ligado só no site de teste por enquanto
 var GA_ON = false;
 window.dataLayer = window.dataLayer || [];
 function gtag(){ dataLayer.push(arguments); }
