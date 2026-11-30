@@ -81,10 +81,12 @@ function gravaDadosPainel(dados) {
 const CUPONS_ARQUIVO = 'hera-cupons.json';
 function lerCuponsPainel() {
   try {
-    const pastas = DriveApp.getFileById(DADOS_PAINEL_ID).getParents();
+    // pode haver mais de um arquivo com o mesmo nome (o Painel às vezes cria um novo): usa sempre o mais recente
     let arq = null;
-    while (!arq && pastas.hasNext()) { const it = pastas.next().getFilesByName(CUPONS_ARQUIVO); if (it.hasNext()) arq = it.next(); }
-    if (!arq) { const it = DriveApp.getFilesByName(CUPONS_ARQUIVO); if (it.hasNext()) arq = it.next(); }
+    const escolhe = it => { while (it.hasNext()) { const f = it.next(); if (!f.isTrashed() && (!arq || f.getLastUpdated() > arq.getLastUpdated())) arq = f; } };
+    const pastas = DriveApp.getFileById(DADOS_PAINEL_ID).getParents();
+    while (pastas.hasNext()) escolhe(pastas.next().getFilesByName(CUPONS_ARQUIVO));
+    if (!arq) escolhe(DriveApp.getFilesByName(CUPONS_ARQUIVO));
     if (!arq) return null;
     const j = JSON.parse(arq.getBlob().getDataAsString('UTF-8'));
     return j && Array.isArray(j.cupons) ? j.cupons : null;
