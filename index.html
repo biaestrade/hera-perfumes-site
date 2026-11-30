@@ -256,11 +256,11 @@ footer.rodape{background:var(--bordo);color:var(--creme);margin-top:56px}
 
 footer.rodape .wrap{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:14px 28px;padding-top:22px;padding-bottom:14px}
 footer .rod-marca{display:flex;align-items:center;gap:18px}
-footer .rod-marca .logo-rodape{margin-bottom:0}
+footer .rod-marca .logo-rodape{margin-bottom:0;flex-shrink:0}
 footer .rod-marca p{font-size:12px;line-height:1.5;opacity:.85;border-left:1px solid rgba(255,255,255,.2);padding-left:18px}
 footer nav{justify-content:center}
 @media(min-width:1060px){footer.rodape nav{flex-wrap:nowrap;white-space:nowrap}footer .rod-marca p{white-space:nowrap}}
-@media(min-width:901px) and (max-width:1599px){footer .rod-marca p{display:none}}
+@media(min-width:901px){footer .rod-marca p{display:none}} /* no computador a frase não cabe ao lado do menu */
 footer .rod-news{background:var(--creme);color:var(--bordo);border:0;border-radius:30px;padding:9px 18px;font:600 13px var(--sans);cursor:pointer;white-space:nowrap}
 footer .rod-news:hover{background:#fff}
 footer .rod-botoes{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
