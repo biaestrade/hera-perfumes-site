@@ -91,6 +91,8 @@ PIX_DESCONTO_PCT = "5"
 FRETE_CENTAVOS = "0"
 # para onde vai o e-mail "Pedido novo pago" (pode ser o e-mail do Fernando)
 AVISO_PEDIDO_EMAIL = "contato@heraevodiaperfumes.com.br"
+# aviso interno "Nova venda no site" (pagamento aprovado, fora do modo teste), separados por vírgula
+AVISO_VENDA_EMAILS = "beatrizestrade.be@gmail.com,contato@heraevodiaperfumes.com.br,fecastromouta@gmail.com"
 
 # ---- BLING (pedidos de venda e nota fiscal). Client ID e Client Secret ficam SÓ como segredos no Cloudflare. ----
 # "1" = depois que o pedido entra no Bling, gera a NF-e, manda para a SEFAZ e o Bling envia por e-mail para a cliente.

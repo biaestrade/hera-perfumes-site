@@ -709,6 +709,7 @@ async function webhook(request, env, url, ctx) {
     && atualizou.meta && atualizou.meta.changes > 0;
   if (virouPago) {
     const tarefa = avisarPedidoPago(env, new URL(request.url).origin, pedidoId).catch(e => console.error('aviso de pedido', e))
+      .then(() => avisoNovaVenda(env, pedidoId, formaDoPagamento(pg))).catch(e => console.error('aviso de venda', e && e.message))
       .then(() => blingAoPagar(env, pedidoId)).catch(e => console.error('bling', e && e.message))
       .then(() => etiquetaSuperFrete(env, pedidoId)).catch(e => console.error('etiqueta', e && e.message))
       .then(() => enviarDadosPainel(env)).catch(e => console.error('dados do painel', e && e.message));
@@ -903,13 +904,78 @@ export async function avisarPedidoPago(env, origem, pedidoId) {
     ${lista}${descLinha}${freteLinha}<br><br>
     ${ent && ent.envio ? `<b>Envio:</b> ${escHtml(ent.envio)}${ent.prazo_dias ? ' (até ' + ent.prazo_dias + ' dias úteis)' : ''}<br>` : ''}${ent ? `<b>Entregar para:</b> ${escHtml(ent.nome)} · CPF ${escHtml(cpfFmt(ent.cpf))}<br>${escHtml(ent.endereco)}<br>
     WhatsApp: ${fone ? `<a href="https://wa.me/55${fone}">${escHtml(ent.telefone)}</a>` : '-'}` : ''}${p.email_cliente ? '<br>E-mail: ' + escHtml(p.email_cliente) : ''}`;
-  await mandarEmail(env, paraHera, `Pedido pago${teste}: ${p.id} · ${reais(p.valor_pago_centavos)}`,
+  if (teste || !listaAvisoVenda(env).length) await mandarEmail(env, paraHera, `Pedido pago${teste}: ${p.id} · ${reais(p.valor_pago_centavos)}`,
     moldeEmail('Pedido novo pago', textoHera, 'Abrir o painel de pedidos', site + '/admin', true));
   if (p.email_cliente) {
     const nome = ent && ent.nome ? escHtml(String(ent.nome).split(' ')[0]) + ', r' : 'R';
     await mandarEmail(env, p.email_cliente, `Recebemos seu pedido ${p.id}`,
       moldeEmail('Pedido confirmado', `${nome}ecebemos o pagamento do seu pedido <b>${escHtml(p.id)}</b>. Agora vamos separar seus perfumes com todo o cuidado.<br><br>${lista}${descLinha}${freteLinha}<br><br>Total pago: <b>${reais(p.valor_pago_centavos)}</b>${ent ? `<br>Entrega: ${escHtml(ent.endereco)}` : ''}<br><br>Você acompanha o envio e o rastreio em Minha conta.`,
         'Ver meu pedido', site + '/#minha-conta', true));
+  }
+}
+
+// ---- Aviso interno "Nova venda no site" (para quem está em AVISO_VENDA_EMAILS, separados por vírgula) ----
+function listaAvisoVenda(env) {
+  return String(env.AVISO_VENDA_EMAILS || '').split(/[,;\s]+/).map(e => emailValido(e)).filter(Boolean);
+}
+export function formaDoPagamento(pg) {
+  const t = pg && pg.payment_type_id, n = Number(pg && pg.installments) || 1;
+  const bandeira = pg && pg.payment_method_id ? ' ' + String(pg.payment_method_id).toUpperCase() : '';
+  if (t === 'bank_transfer' || (pg && pg.payment_method_id === 'pix')) return 'Pix';
+  if (t === 'credit_card') return `Cartão de crédito${bandeira} · ${n}x`;
+  if (t === 'debit_card') return `Cartão de débito${bandeira}`;
+  if (t === 'account_money') return 'Saldo do Mercado Pago';
+  return t ? String(t) : '';
+}
+// Só pagamento aprovado, só uma vez por pedido (trava no banco), nunca em modo teste.
+// Se o envio falhar, só registra o erro no pedido; a venda segue normal.
+export async function avisoNovaVenda(env, pedidoId, forma) {
+  const para = listaAvisoVenda(env);
+  if (!para.length || !env.RESEND_API_KEY) return 'sem destinatários';
+  const p = await env.DB.prepare('SELECT * FROM pedidos WHERE id = ?1').bind(pedidoId).first();
+  if (!p || !String(p.status || '').startsWith('aprovado')) return 'não aprovado';
+  if ((p.modo || env.MODO || 'teste') === 'teste') return 'modo teste';
+  const trava = await env.DB.prepare('UPDATE pedidos SET aviso_venda_em = ?2 WHERE id = ?1 AND aviso_venda_em IS NULL')
+    .bind(pedidoId, new Date().toISOString()).run();
+  if (!trava.meta || trava.meta.changes !== 1) return 'já avisado';
+
+  const brl = c => new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format((c || 0) / 100);
+  let itens = []; try { itens = JSON.parse(p.itens || '[]'); } catch (e) {}
+  let ent = null; try { ent = JSON.parse(p.entrega || 'null'); } catch (e) {}
+  const cli = p.email_cliente ? await env.DB.prepare('SELECT nome, telefone FROM clientes WHERE email = ?1').bind(p.email_cliente).first().catch(() => null) : null;
+  const nome = (ent && ent.nome) || (cli && cli.nome) || '-';
+  const tel = String((ent && ent.telefone) || (cli && cli.telefone) || '').replace(/\D/g, '');
+  const telFmt = tel ? tel.replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3') : '';
+  const quando = new Date(p.pago_em || p.atualizado_em || p.criado_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
+  const total = p.valor_pago_centavos || p.total_centavos;
+  const linha = (rot, val) => `<tr><td style="padding:6px 12px 6px 0;color:#8a7a7f;white-space:nowrap;vertical-align:top">${rot}</td><td style="padding:6px 0">${val}</td></tr>`;
+  const listaItens = itens.map(i => `${i.quantidade}× ${escHtml(i.titulo || i.id)} — R$ ${brl(i.unitario_centavos)}${i.quantidade > 1 ? ` cada (R$ ${brl((i.unitario_centavos || 0) * i.quantidade)})` : ''}`).join('<br>') || '-';
+  const valorFrete = p.frete_centavos ? 'R$ ' + brl(p.frete_centavos) : 'grátis';
+  const frete = ent && ent.envio ? `${escHtml(ent.envio)}${ent.prazo_dias ? ' · até ' + ent.prazo_dias + ' dias úteis' : ''} · ${valorFrete}` : valorFrete;
+  const divergente = p.status === 'aprovado_valor_divergente'
+    ? '<p style="color:#B00020;font-weight:700">Atenção: o valor pago é diferente do total do pedido. Confira no Mercado Pago antes de enviar.</p>' : '';
+  const corpo = `${divergente}<table style="border-collapse:collapse;font-size:14px;width:100%">
+    ${linha('Pedido', '<b>' + escHtml(p.id) + '</b>')}
+    ${linha('Data e hora', escHtml(quando))}
+    ${linha('Cliente', escHtml(nome))}
+    ${linha('E-mail', p.email_cliente ? escHtml(p.email_cliente) : '-')}
+    ${linha('WhatsApp', tel ? `<a href="https://wa.me/55${tel}">${escHtml(telFmt)}</a>` : '-')}
+    ${linha('Itens', listaItens)}
+    ${linha('Cupom', p.cupom ? escHtml(p.cupom) + (p.desconto_centavos ? ' · −R$ ' + brl(p.desconto_centavos) : '') + (p.representante ? ' · ' + escHtml(p.representante) : '') : 'nenhum')}
+    ${linha('Frete', frete)}
+    ${linha('Total pago', '<b>R$ ' + brl(total) + '</b>')}
+    ${linha('Pagamento', escHtml(forma || (ent && ent.pagamento) || 'Mercado Pago'))}
+    ${linha('Entrega', ent && ent.endereco ? escHtml(ent.endereco) : '-')}
+  </table>`;
+  const site = (env.SITE_URL || '').replace(/\/+$/, '');
+  try {
+    await mandarEmail(env, para, `💰 Nova venda no site · ${p.id} · R$ ${brl(total)}`,
+      moldeEmail('Nova venda no site', corpo, site ? 'Abrir o painel de pedidos' : '', site + '/admin', true));
+    return 'enviado';
+  } catch (e) {
+    console.error('aviso de venda falhou', pedidoId, e && e.message);
+    await env.DB.prepare('UPDATE pedidos SET aviso_venda_erro = ?2 WHERE id = ?1').bind(pedidoId, String(e && e.message || e).slice(0, 300)).run().catch(() => {});
+    return 'erro';
   }
 }
 
@@ -940,7 +1006,7 @@ async function mandarEmail(env, para, assunto, html) {
   const r = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: env.EMAIL_REMETENTE || 'Hera Perfumes <contato@heraevodiaperfumes.com.br>', to: [para], subject: assunto, html }),
+    body: JSON.stringify({ from: env.EMAIL_REMETENTE || 'Hera Perfumes <contato@heraevodiaperfumes.com.br>', to: Array.isArray(para) ? para : [para], subject: assunto, html }),
   });
   if (!r.ok) { console.error('Resend recusou o e-mail', r.status, (await r.text()).slice(0, 300)); throw new Error('falha ao enviar e-mail'); }
   return true;
