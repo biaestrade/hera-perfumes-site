@@ -48,6 +48,11 @@ const MAX_QTD = 10;
 
 export default {
   async scheduled(event, env, ctx) {
+    // de 1 em 1 minuto: só confere se o Painel pediu "Ativar no site agora"
+    if (event && event.cron === CRON_PEDIDO_PAINEL) {
+      ctx.waitUntil(conferePedidoPainel(env).catch(e => console.error('pedido do painel', e && e.message)));
+      return;
+    }
     ctx.waitUntil((blingConfigurado(env) ? produtosOficiais(env).then(of => rodadaBling(env, of)).catch(e => console.error('bling', e && e.message)) : Promise.resolve())
       .then(() => enviarDadosPainel(env)).catch(e => console.error('dados do painel', e && e.message)));
     ctx.waitUntil(lembrarCarrinhos(env).catch(e => console.error('lembrete de carrinho', e && e.message)));
@@ -1370,6 +1375,51 @@ async function sairDosLembretes(url, env) {
   return new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hera Perfumes</title><body style="margin:0">${corpo}</body>`, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
 
+// ---- "Ativar no site agora" do Painel ----
+// O Painel grava no Drive hera-sincronizar.json = {"pedido_em": "<data ISO>"}. A cada 1 minuto o site pergunta só
+// esse pedido_em ao Apps Script (aba "sincronizar"). Se for mais novo que a última sincronização feita (e que o
+// último pedido já atendido), roda a sincronização completa: relê hera-cupons.json, grava os cupons e devolve
+// o hera-site-dados.json com cupons_ativos. Sem arquivo, sem mudança ou com o Drive fora do ar: não faz nada
+// (os cupons que já estão no banco continuam valendo e o carrinho não depende disso).
+export const CRON_PEDIDO_PAINEL = '* * * * *';
+export async function conferePedidoPainel(env, agora = new Date()) {
+  if (!env.PLANILHA_URL || !env.PLANILHA_SEGREDO || !env.DB) return 'não configurado';
+  if (agora.getUTCMinutes() % 30 === 0) return 'rodada de 30 minutos';   // nessa hora a sincronização completa já roda
+  let resp = null;
+  try {
+    const r = await fetch(env.PLANILHA_URL, {
+      method: 'POST', redirect: 'follow', signal: AbortSignal.timeout(20000),
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ segredo: env.PLANILHA_SEGREDO, aba: 'sincronizar' }),
+    });
+    resp = JSON.parse(await r.text());
+  } catch (e) { return 'Drive sem resposta'; }
+  if (!resp || resp.ok !== true || !resp.pedido_em) return 'sem pedido';
+  const pedido = Date.parse(resp.pedido_em);
+  if (!Number.isFinite(pedido)) return 'pedido_em inválido';
+
+  const linhas = ((await env.DB.prepare("SELECT nome, em, ok, resultado FROM sincronia WHERE nome IN ('painel', 'painel_pedido')").all()).results) || [];
+  const sync = linhas.find(l => l.nome === 'painel'), atendido = linhas.find(l => l.nome === 'painel_pedido');
+  const ultimaOk = sync && sync.ok ? Date.parse(sync.em) || 0 : 0;
+  const ultimoAtendido = atendido ? Date.parse(atendido.resultado) || 0 : 0;
+  if (pedido <= ultimaOk || pedido <= ultimoAtendido) return 'nada novo';
+
+  // 1º lê e grava os cupons (aba "cupons"), depois manda o hera-site-dados.json já com os cupons_ativos novos
+  try {
+    const r = await fetch(env.PLANILHA_URL, {
+      method: 'POST', redirect: 'follow', signal: AbortSignal.timeout(30000),
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ segredo: env.PLANILHA_SEGREDO, aba: 'cupons' }),
+    });
+    const c = JSON.parse(await r.text());
+    if (c && c.ok === true && Array.isArray(c.cupons)) await aplicarCuponsDoPainel(env, c.cupons);
+  } catch (e) { return 'Drive sem resposta ao ler os cupons (tenta de novo no próximo minuto)'; }
+  try { await enviarDadosPainel(env); } catch (e) { return 'sincronização falhou (tenta de novo no próximo minuto)'; }
+  await env.DB.prepare('INSERT OR REPLACE INTO sincronia (nome, em, ok, resultado) VALUES (?1, ?2, 1, ?3)')
+    .bind('painel_pedido', new Date().toISOString(), String(resp.pedido_em).slice(0, 40)).run();
+  return 'sincronizado';
+}
+
 async function enviarDadosPainel(env) {
   if (!env.PLANILHA_URL || !env.PLANILHA_SEGREDO || !env.DB) return;
   const agora = Date.now(), iso = d => new Date(d).toISOString();
@@ -1428,7 +1478,7 @@ async function enviarDadosPainel(env) {
     notas_fiscais: await notasParaPainel(env).catch(() => ({ conectado: false, notas: [] })),
   };
   const r = await fetch(env.PLANILHA_URL, {
-    method: 'POST', redirect: 'follow',
+    method: 'POST', redirect: 'follow', signal: AbortSignal.timeout(60000),
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify({ segredo: env.PLANILHA_SEGREDO, aba: 'painel', dados }),
   });

@@ -21,7 +21,7 @@ migrations_dir = "worker/migrations"
 
 # A cada 30 minutos: manda o arquivo hera-site-dados.json para o Drive (o Painel da Hera lê de lá)
 [triggers]
-crons = ["*/30 * * * *"]
+crons = ["* * * * *", "*/30 * * * *"]  # 1 em 1 min: só confere o "Ativar no site agora" do Painel; 30 em 30: rodada completa
 
 [vars]
 # "teste" enquanto usar as credenciais de teste do Mercado Pago; "producao" quando for para valer

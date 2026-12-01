@@ -21,6 +21,8 @@ function doPost(e) {
 
   if (d.aba === 'vendas') return saida({ ok: gravaVenda(d) });
   if (d.aba === 'painel') { const ok = gravaDadosPainel(d.dados); return saida({ ok: ok, cupons: lerCuponsPainel() }); }
+  if (d.aba === 'sincronizar') return saida({ ok: true, pedido_em: lerPedidoSincronia() });
+  if (d.aba === 'cupons') { const c = lerCuponsPainel(); return saida({ ok: !!c, cupons: c }); }
 
   const clientes = d.aba === 'clientes';
   const aba = SpreadsheetApp.openById(PLANILHA_ID).getSheetByName(clientes ? 'Clientes' : 'Newsletter');
@@ -75,21 +77,48 @@ function gravaDadosPainel(dados) {
   return true;
 }
 
-// Arquivo hera-cupons.json no Drive (o Painel grava; o site lê os cupons daqui de 30 em 30 minutos).
-// Procura na mesma pasta do hera-site-dados.json. Se não achar ou não conseguir ler, devolve null
-// (o site então não mexe em nenhum cupom).
+// Arquivos que o Painel grava no Drive, procurados na mesma pasta do hera-site-dados.json
+// (se não achar lá, no Drive todo). Pode haver mais de um com o mesmo nome: devolve todos os que não estão na lixeira.
+function arquivosDoPainel(nome) {
+  const lista = [];
+  const junta = it => { while (it.hasNext()) { const f = it.next(); if (!f.isTrashed()) lista.push(f); } };
+  const pastas = DriveApp.getFileById(DADOS_PAINEL_ID).getParents();
+  while (pastas.hasNext()) junta(pastas.next().getFilesByName(nome));
+  if (!lista.length) junta(DriveApp.getFilesByName(nome));
+  return lista;
+}
+function lerJson(f) { try { return JSON.parse(f.getBlob().getDataAsString('UTF-8')); } catch (err) { return null; } }
+function quando(v) { const t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t; }
+
+// Arquivo hera-cupons.json (o Painel grava; o site lê de 30 em 30 minutos, ou logo depois de "Ativar no site agora").
+// Com mais de um arquivo, vale o de "atualizado_em" mais recente (empate ou sem a data: o modificado por último no Drive).
+// Se não achar ou não conseguir ler, devolve null (o site então não mexe em nenhum cupom).
 const CUPONS_ARQUIVO = 'hera-cupons.json';
 function lerCuponsPainel() {
   try {
-    // pode haver mais de um arquivo com o mesmo nome (o Painel às vezes cria um novo): usa sempre o mais recente
-    let arq = null;
-    const escolhe = it => { while (it.hasNext()) { const f = it.next(); if (!f.isTrashed() && (!arq || f.getLastUpdated() > arq.getLastUpdated())) arq = f; } };
-    const pastas = DriveApp.getFileById(DADOS_PAINEL_ID).getParents();
-    while (pastas.hasNext()) escolhe(pastas.next().getFilesByName(CUPONS_ARQUIVO));
-    if (!arq) escolhe(DriveApp.getFilesByName(CUPONS_ARQUIVO));
-    if (!arq) return null;
-    const j = JSON.parse(arq.getBlob().getDataAsString('UTF-8'));
-    return j && Array.isArray(j.cupons) ? j.cupons : null;
+    let melhor = null;
+    arquivosDoPainel(CUPONS_ARQUIVO).forEach(function (f) {
+      const j = lerJson(f);
+      if (!j || !Array.isArray(j.cupons)) return;
+      const c = { j: j, t: quando(j.atualizado_em), m: f.getLastUpdated().getTime() };
+      if (!melhor || c.t > melhor.t || (c.t === melhor.t && c.m > melhor.m)) melhor = c;
+    });
+    return melhor ? melhor.j.cupons : null;
+  } catch (err) { return null; }
+}
+
+// Arquivo hera-sincronizar.json: {"pedido_em": "<data ISO>"}, gravado pelo Painel no botão "Ativar no site agora".
+// O site pergunta a cada 1 minuto (aba "sincronizar"); devolve o pedido_em mais recente, ou null se não houver arquivo.
+const SINCRONIZAR_ARQUIVO = 'hera-sincronizar.json';
+function lerPedidoSincronia() {
+  try {
+    let maior = 0, texto = null;
+    arquivosDoPainel(SINCRONIZAR_ARQUIVO).forEach(function (f) {
+      const j = lerJson(f);
+      const t = j ? quando(j.pedido_em) : 0;
+      if (t > maior) { maior = t; texto = String(j.pedido_em); }
+    });
+    return texto;
   } catch (err) { return null; }
 }
 
