@@ -1538,7 +1538,10 @@ async function enviarDadosPainel(env) {
       cupom: p.cupom || '', desconto: (p.desconto_centavos || 0) / 100, comissao: (pctRep.has(p.cupom) ? comissaoDaVenda(p, pctRep.get(p.cupom)) : (p.comissao_centavos || 0)) / 100, frete: (p.frete_centavos || 0) / 100,
       itens: (() => { try { return JSON.parse(p.itens || '[]').map(i => ({ nome: i.titulo || titulo(i.id), qtd: i.quantidade || 1, preco: (i.unitario_centavos || 0) / 100 })); } catch (e) { return []; } })(),
       bling: p.bling_pedido_id ? 'no Bling' : (p.bling_erro ? 'erro: ' + p.bling_erro : ''),
-      nota: p.nfe_numero || '', nota_situacao: nomeSituacaoNfe(p.nfe_situacao), nota_link: p.nfe_link || p.nota_fiscal_url || '' })),
+      nota: p.nfe_numero || '', nota_situacao: nomeSituacaoNfe(p.nfe_situacao), nota_link: p.nfe_link || p.nota_fiscal_url || '',
+      // status simples da nota para o Painel: emitida (autorizada pela SEFAZ), quando foi o e-mail da Hera para a cliente e o erro, se houver
+      nota_emitida: [5, 6, 7].includes(Number(p.nfe_situacao)), nota_email_cliente_em: p.nfe_email_em && p.nfe_email_em !== 'enviando' ? p.nfe_email_em : '',
+      nota_erro: [5, 6, 7].includes(Number(p.nfe_situacao)) ? '' : (p.bling_erro || (Number(p.nfe_situacao) === 4 ? 'Nota rejeitada pela SEFAZ: veja o motivo no Bling' : '')) })),
     notas_fiscais: await notasParaPainel(env).catch(() => ({ conectado: false, notas: [] })),
     representantes: await representantesParaPainel(env).catch(() => []),
   };
