@@ -82,6 +82,11 @@ async function tokenAtual(env) {
   });
   const n = await r.json().catch(() => ({}));
   if (!r.ok || !n.access_token) {
+    // outra rodada (cron, pagamento) pode ter renovado o token ao mesmo tempo: usa o novo em vez de desconectar
+    const de_novo = await env.DB.prepare('SELECT access_token, expira_em FROM bling_tokens WHERE id = 1').first();
+    if (de_novo && de_novo.expira_em > agoraIso() && de_novo.access_token !== t.access_token) return de_novo.access_token;
+    // "muitas chamadas" (429) ou Bling fora do ar (5xx) é passageiro: não desconecta, tenta na próxima rodada
+    if (r.status === 429 || r.status >= 500) throw new ErroBling(`O Bling pediu para esperar (${r.status}). Tento de novo na próxima rodada.`, true);
     const msg = 'O Bling desconectou (' + (n.error && (n.error.description || n.error.type) || r.status) + '). Clique em "Conectar Bling" no painel da loja.';
     await env.DB.prepare('UPDATE bling_tokens SET erro = ?1, atualizado_em = ?2 WHERE id = 1').bind(msg, agoraIso()).run();
     throw new ErroBling(msg, true);
