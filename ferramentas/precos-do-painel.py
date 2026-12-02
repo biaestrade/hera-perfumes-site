@@ -1,8 +1,9 @@
 """Aplica no produtos.json os preços que o Painel da Hera quer no site.
 
 Uso:  python3 ferramentas/precos-do-painel.py painel.json
-painel.json = o documento "site/painel" do banco do Painel: {"mapa": {id: {preco, preco_de, estoque}}, "alertas": [{id, nome, motivos}]}
-Perfumes com aviso de preço estranho ficam de fora (o Painel mostra o aviso).
+painel.json = o documento "site/painel" do banco do Painel: {"mapa": {id: {preco, preco_de, estoque, siteEsgotado}}, "alertas": [{id, nome, motivos}]}
+Perfumes com aviso de preço estranho ficam de fora no preço (o Painel mostra o aviso).
+siteEsgotado (true/false) vira o campo "esgotado" do produtos.json; sem o campo no Painel, fica como está.
 """
 import json, sys
 
@@ -15,7 +16,16 @@ def main(caminho):
     for p in lista:
         chave = p.get('painel_id') or p.get('id')  # painel_id: quando o código no Painel é diferente do código no site
         v = mapa.get(chave)
-        if not v or chave in bloqueados or p['id'] in bloqueados:
+        if not v:
+            continue
+        # esgotado: vale mesmo para perfume com aviso de preço
+        if isinstance(v.get('siteEsgotado'), bool):
+            antes_esg = bool(p.get('esgotado'))
+            if v['siteEsgotado']: p['esgotado'] = True
+            else: p.pop('esgotado', None)
+            if antes_esg != bool(p.get('esgotado')):
+                mudou.append(f"{p['id']}: esgotado {antes_esg} -> {bool(p.get('esgotado'))}")
+        if chave in bloqueados or p['id'] in bloqueados:
             continue
         preco = round(float(v.get('preco') or 0), 2)
         if preco <= 0:

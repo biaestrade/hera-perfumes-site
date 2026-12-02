@@ -183,6 +183,8 @@ Como a comissão é calculada: **% do representante × valor dos perfumes já co
 
 Para tirar um perfume da venda online sem apagá-lo, coloque `"ativo": false` nele no `produtos.json`.
 
+Perfume que acabou: coloque `"esgotado": true` no `produtos.json` (ou marque `siteEsgotado` no Painel e rode `ferramentas/precos-do-painel.py`). Ele continua no site, no fim do catálogo, com a etiqueta "Esgotado" e o botão "Avise-me quando chegar" (WhatsApp); o servidor recusa a compra e tira do carrinho.
+
 ---
 
 ## 7. Para ir para produção (só com a sua aprovação)

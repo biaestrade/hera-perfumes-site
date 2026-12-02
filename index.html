@@ -761,6 +761,18 @@ nav.menu .btn-insta,nav.menu .btn-wa,nav.menu .link-conta,nav.menu .abre-lista,.
 .etq{display:inline-block;font:600 11px var(--sans);letter-spacing:.4px;border-radius:999px;padding:4px 9px;vertical-align:middle}
 .etq-off{background:var(--carmim,#88072B);color:#fff}
 .etq-pronta{background:#1f6b3a;color:#fff}
+.etq-esgotado{background:#5b4a4f;color:#fff}
+/* ---- perfume esgotado: "Avise-me quando chegar" pelo WhatsApp ---- */
+.card.esgotado .ph img{opacity:.55;filter:grayscale(.4)}
+.esg-txt{display:block;font-size:12px;font-weight:600;color:#5b4a4f;margin-top:4px}
+a.btn-avise{text-decoration:none;border-color:#1f6b3a;color:#1f6b3a}
+a.btn-avise:hover{background:#eaf3ec}
+a.btn-avise.principal{background:#1f6b3a;color:#fff;border-color:#1f6b3a}
+a.btn-avise.principal:hover{background:#185730}
+a.btn-avise .ico{width:16px;height:16px;flex:0 0 auto}
+.btn-lista.btn-esgotado,.btn-lista.btn-esgotado:hover{background:#ece6e8;color:#5b4a4f;border-color:#d9cfd2;cursor:not-allowed}
+#pr-esgotado .btn-lista{margin-top:10px}
+.toast-esg{position:fixed;left:50%;top:84px;transform:translateX(-50%);z-index:9999;background:#3B0B18;color:#fff;font:500 14px var(--sans);padding:12px 18px;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.25);max-width:calc(100% - 32px);text-align:center}
 .etq-cofre{background:#C9A66B;color:#2A0711}
 .de-preco{display:block;font-size:12px;color:#8a7a7f;text-decoration:line-through;margin-top:6px}
 .preco small{font-size:12px;font-weight:400;color:#6b5a5f}
@@ -1159,6 +1171,7 @@ nav.menu a.link-conta{background-image:none}
           <div><b style="font-size:14px" id="pr-aviso-t"></b><p class="muted" style="font-size:13px" id="pr-aviso-p"></p></div>
         </div>
         <button type="button" class="btn-lista grande principal" id="pr-lista" data-lista="">+ Adicionar ao carrinho</button>
+        <div id="pr-esgotado" hidden></div>
         <p class="muted" style="font-size:12px;text-align:center;margin-top:8px">Pagamento seguro pelo Mercado Pago: Pix ou cartão.</p>
         <a class="pr-compartilhar" id="pr-compartilhar" href="#" target="_blank" rel="noopener"><svg class="ico"><use href="#i-wa"/></svg>Mandar este perfume no WhatsApp</a>
 
@@ -1600,7 +1613,7 @@ function porId(id){ return PERFUMES.filter(function(x){return x.id===id;})[0]; }
 function pulaContador(){ document.querySelectorAll('.qtd-lista').forEach(function(q){ q.classList.remove('pulo'); void q.offsetWidth; q.classList.add('pulo'); }); }
 function mudouSel(){ salvaSel(); COTACAO=null; atualizaSel(); cotar(); guardaCarrinhoNaConta(); }
 function alternaSel(id){
-  var i=naSel(id); if(i>=0) SEL.splice(i,1); else { SEL.push({id:id,q:1}); var pa=porId(id); if(pa) gaEv('add_to_cart',{currency:'BRL',value:pa.preco,items:[gaItem(pa,1)]}); }
+  var i=naSel(id); if(i<0 && eEsgotado(id)) return; if(i>=0) SEL.splice(i,1); else { SEL.push({id:id,q:1}); var pa=porId(id); if(pa) gaEv('add_to_cart',{currency:'BRL',value:pa.preco,items:[gaItem(pa,1)]}); }
   mudouSel(); pulaContador();
   if(i<0) abreLista(true); // acabou de adicionar: mostra o carrinho na lateral
 }
@@ -1724,7 +1737,7 @@ function devolveResumo(){
 function api(caminho,dados){
   var h={'Content-Type':'application/json'}, s=sessaoConta(); if(s) h.Authorization='Bearer '+s;
   return fetch(API_LOJA+caminho,{method:dados===undefined?'GET':'POST',headers:h,body:dados===undefined?undefined:JSON.stringify(dados)})
-    .then(function(r){ return r.json().catch(function(){return {};}).then(function(j){ if(!r.ok) throw new Error(j.erro||'Não foi possível falar com a loja agora.'); return j; }); });
+    .then(function(r){ return r.json().catch(function(){return {};}).then(function(j){ if(!r.ok){ var er=new Error(j.erro||'Não foi possível falar com a loja agora.'); if(j.esgotados) er.esgotados=j.esgotados; throw er; } return j; }); });
 }
 function gaItens(){ return SEL.map(function(x){ var p=porId(x.id); return p?gaItem(p,x.q):null; }).filter(Boolean); }
 function pedidoAtual(){ return {itens:SEL.filter(function(s){return porId(s.id);}).map(function(s){return {id:s.id,quantidade:s.q};}), cupom:CUPOM, cep:CEP_FRETE, servico:SERVICO_FRETE||undefined}; }
@@ -1734,7 +1747,7 @@ function cotarAgora(){
   if(!lojaOnline() || !SEL.length){ return Promise.resolve(); }
   var n=++nCotar;
   return api('/api/cotacao',pedidoAtual()).then(function(j){ if(n===nCotar){ COTACAO=j; if(j.servico) SERVICO_FRETE=j.servico; atualizaSel(); } })
-    .catch(function(e){ if(n===nCotar){ COTACAO={erro:e.message}; atualizaSel(); } });
+    .catch(function(e){ if(e.esgotados && tiraEsgotados(e.esgotados, e.message)) return; if(n===nCotar){ COTACAO={erro:e.message}; atualizaSel(); } });
 }
 /* ---- frete: CEP e escolha entre PAC e SEDEX ---- */
 function fmtCepFrete(c){ c=String(c||'').replace(/\D/g,''); return c.length>5?c.slice(0,5)+'-'+c.slice(5,8):c; }
@@ -1809,6 +1822,7 @@ function pagarAgora(metodo){
   }).catch(function(e){ b.innerHTML=antes; document.getElementById('conf-pix').disabled=false; document.getElementById('conf-ok').disabled=false;
     if(/Entre na sua conta/.test(e.message)){ fechaConfirmacao(); guardaSessao(''); marcaConta(); pedeLoginParaComprar(); return; }
     if(/Complete seus dados/.test(e.message)){ fechaConfirmacao(); pedeDadosParaComprar(); return; }
+    if(e.esgotados){ fechaConfirmacao(); tiraEsgotados(e.esgotados, e.message); return; }
     m.textContent=e.message+' Se precisar, fale com a Hera pelo WhatsApp.'; });
 }
 document.addEventListener('click',function(e){
@@ -1840,10 +1854,35 @@ function linkWA(p){
   return 'https://wa.me/' + WHATSAPP + '?text=' + encodeURIComponent(msg);
 }
 function offPct(p){ var v = DESCONTO_PIX && p.preco > 0 ? precoPix(p.preco) : p.preco; return p.preco_de && p.preco_de > v ? Math.round((1 - v / p.preco_de) * 100) : 0; } // compara com o preço que aparece em destaque (Pix)
+// perfume esgotado ("esgotado": true no produtos.json): etiqueta, botão desativado e "Avise-me quando chegar" no WhatsApp
+function nomeCompleto(p){ var n = p.nome || ''; if (p.marca && semAcento(n).indexOf(semAcento(p.marca)) !== 0) n = p.marca + ' ' + n; return n + (p.conc ? ' ' + p.conc : '') + (p.vol ? ' ' + p.vol : ''); }
+function linkAvise(p){ return 'https://wa.me/' + WHATSAPP + '?text=' + encodeURIComponent('Oi! Quero saber quando o ' + nomeCompleto(p) + ' volta.'); }
+function botaoAvise(p, grande, curto){
+  return '<a class="btn-lista btn-avise' + (grande ? ' grande principal' : '') + '" href="' + linkAvise(p) + '" target="_blank" rel="noopener"><svg class="ico"><use href="#i-wa"/></svg><span class="txt">' + (curto ? 'Avise-me' : 'Avise-me quando chegar') + '</span></a>';
+}
+function eEsgotado(id){ var p = porId(id); return !!(p && p.esgotado === true); }
+function avisoEsgotado(msg){
+  var t = document.getElementById('toast-esg');
+  if (!t) { t = document.createElement('div'); t.id = 'toast-esg'; t.className = 'toast-esg'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+  t.textContent = msg || 'Esse perfume esgotou e saiu do seu carrinho.'; t.hidden = false;
+  clearTimeout(t._t); t._t = setTimeout(function(){ t.hidden = true; }, 7000);
+}
+// tira do carrinho o que esgotou (ids que o servidor mandou, ou os marcados no produtos.json)
+function tiraEsgotados(ids, msg){
+  (ids || []).forEach(function(id){ var p = porId(id); if (p) p.esgotado = true; });
+  var antes = SEL.length;
+  SEL = SEL.filter(function(s){ return !eEsgotado(s.id) && (ids || []).indexOf(s.id) < 0; });
+  if (SEL.length === antes) return false;
+  salvaSel(); COTACAO = null; atualizaSel(); avisoEsgotado(msg);
+  if (ids) { renderCatalogo(); montaDestaques(); if (/^#produto\//.test(location.hash)) rota(); }
+  guardaCarrinhoNaConta(); cotar();
+  return true;
+}
 function selos(p){
   var s = [];
   if (offPct(p)) s.push('<span class="etq etq-off">-' + offPct(p) + '%</span>');
-  if (p.estoque > 0) s.push('<span class="etq etq-pronta">Pronta entrega</span>');
+  if (p.esgotado === true) s.push('<span class="etq etq-esgotado">Esgotado</span>');
+  else if (p.estoque > 0) s.push('<span class="etq etq-pronta">Pronta entrega</span>');
   if (p.tipo === 'cofre') s.push('<span class="etq etq-cofre">Kit para presente</span>');
   return s.length ? '<span class="etqs">' + s.join('') + '</span>' : '';
 }
@@ -1855,13 +1894,15 @@ function precoHTML(p){
     (DESCONTO_PIX && p.preco > 0 ? '<span class="preco-cartao">ou ' + brl(p.preco) + ' no cartão</span>' : '');
 }
 function card(p, comBotao){
-  return '<div class="card">' + selos(p) + '<a class="link" href="#produto/' + p.id + '">' +
+  var esg = p.esgotado === true;
+  return '<div class="card' + (esg ? ' esgotado' : '') + '">' + selos(p) + '<a class="link" href="#produto/' + p.id + '">' +
     (FOTOS[p.id] ? '<div class="ph tem-foto"><img src="' + FOTOS[p.id] + '" alt="' + esc(p.marca + ' ' + p.nome) + '" loading="lazy"></div>' : '<div class="ph"><svg><use href="#i-frasco"/></svg>Foto real do frasco</div>') +
     '<span class="marca-p">' + esc(p.marca.toUpperCase()) + '</span>' +
     '<span class="nome-p">' + esc(p.nome) + '</span>' +
     '<span class="tipo">' + (p.tipo === 'cofre' ? 'Kit para presente · ' + esc(p.genero) : esc(p.conc) + (p.vol ? ' · ' + esc(p.vol) : '')) + '</span>' +
-    precoHTML(p) + '</a>' +
-    (comBotao ? '<div class="acoes-card">' + botaoLista(p.id, true).replace('Adicionar ao carrinho','Adicionar') + '</div>' : botaoLista(p.id)) +
+    precoHTML(p) + (esg ? '<span class="esg-txt">Esgotado no momento</span>' : '') + '</a>' +
+    (esg ? (comBotao ? '<div class="acoes-card">' + botaoAvise(p, true, true) + '</div>' : botaoAvise(p, false, true)) :
+    (comBotao ? '<div class="acoes-card">' + botaoLista(p.id, true).replace('Adicionar ao carrinho','Adicionar') + '</div>' : botaoLista(p.id))) +
     '</div>';
 }
 function render(id, lista, comBotao){
@@ -1984,7 +2025,7 @@ function mostrarProduto(id){
   document.getElementById('pr-preco').innerHTML = DESCONTO_PIX && p.preco > 0 ? brl(precoPix(p.preco)) + ' <small class="pr-no-pix">no Pix (' + DESCONTO_PIX + '% off)</small>' : brl(p.preco);
   document.getElementById('pr-pix').innerHTML = p.preco > 0 ? (DESCONTO_PIX ? 'ou <b>' + brl(p.preco) + '</b> no cartão, em até 3x sem juros' : 'Pix ou até 3x sem juros no cartão') + (DESCONTO_WHATSAPP ? ' · ou ' + DESCONTO_WHATSAPP + '% off no Pix pedindo pelo WhatsApp' : '') : '';
   document.getElementById('pr-de').innerHTML = offPct(p) ? 'De <s>' + brl(p.preco_de) + '</s> <span class="etq etq-off">-' + offPct(p) + '%</span>' : '';
-  document.getElementById('pr-outros').innerHTML = (p.estoque > 0 ? '<span class="etq etq-pronta">Pronta entrega</span> ' : '') + (p.tipo === 'cofre' ? '<b>No kit:</b> ' + esc(p.composicao || '') : '');
+  document.getElementById('pr-outros').innerHTML = (p.esgotado === true ? '<span class="etq etq-esgotado">Esgotado</span> ' : (p.estoque > 0 ? '<span class="etq etq-pronta">Pronta entrega</span> ' : '')) + (p.tipo === 'cofre' ? '<b>No kit:</b> ' + esc(p.composicao || '') : '');
   document.getElementById('pr-conc').textContent = p.tipo === 'cofre' ? 'Kit' : p.conc;
   document.getElementById('pr-vol').textContent = p.tipo === 'cofre' ? (p.composicao || 'Consultar') : (p.vol || 'Consultar');
   var nos = p.perfumistas || [];
@@ -2010,6 +2051,11 @@ function mostrarProduto(id){
   document.getElementById('pr-aviso-t').textContent = 'Perfume original';
   document.getElementById('pr-aviso-p').innerHTML = 'Perfumes originais e com procedência. <a href="#hera/do-mito-ao-fato" style="font-weight:600">Veja como comprovamos</a>';
   document.getElementById('pr-lista').dataset.lista = p.id; atualizaSel();
+  var esgP = p.esgotado === true, boxEsg = document.getElementById('pr-esgotado');
+  document.getElementById('pr-lista').style.display = esgP ? 'none' : '';
+  boxEsg.hidden = !esgP;
+  if (boxEsg.nextElementSibling) boxEsg.nextElementSibling.style.display = esgP ? 'none' : ''; // "Pagamento seguro..." some quando esgotado
+  boxEsg.innerHTML = esgP ? '<button type="button" class="btn-lista grande btn-esgotado" disabled aria-disabled="true">Esgotado no momento</button>' + botaoAvise(p, true) : '';
   var rel = PERFUMES.filter(function(x){return x.id !== p.id && x.genero === p.genero && x.familia && x.familia === p.familia;});
   if (rel.length < 4) rel = rel.concat(PERFUMES.filter(function(x){return x.id !== p.id && x.genero === p.genero && rel.indexOf(x) < 0 && x.marca === p.marca;}));
   if (rel.length < 4) rel = rel.concat(PERFUMES.filter(function(x){return x.id !== p.id && x.genero === p.genero && rel.indexOf(x) < 0;}));
@@ -2200,6 +2246,10 @@ fetch('produtos.json', {cache: 'no-cache'})
     var verTeste = /[?&]teste=1/.test(location.search);
     try { if (verTeste) localStorage.setItem('hera-ver-teste', '1'); else if (/[?&]teste=0/.test(location.search)) localStorage.removeItem('hera-ver-teste'); else verTeste = localStorage.getItem('hera-ver-teste') === '1'; } catch (e) {}
     PERFUMES = lista.filter(function(p){ return !p.oculto || verTeste; }).map(function(p){ if (p.preco > 0 && !p.teste) p.preco = Math.round((p.preco + FRETE_EMBUTIDO) * 100) / 100; return p; });
+    // esgotado vai para o fim da lista (não some); a ordem dos outros continua a mesma
+    PERFUMES = PERFUMES.filter(function(p){ return p.esgotado !== true; }).concat(PERFUMES.filter(function(p){ return p.esgotado === true; }));
+    var tinhaEsg = SEL.some(function(s){ return eEsgotado(s.id); });
+    if (tinhaEsg) { SEL = SEL.filter(function(s){ return !eEsgotado(s.id); }); salvaSel(); setTimeout(function(){ avisoEsgotado(); guardaCarrinhoNaConta(); }, 300); }
     montaDestaques(); montaMarcas(); montaFiltroFamilias(); renderCatalogo(); atualizaSel(); rota(); cotar();
   })
   .catch(function(){
@@ -2262,7 +2312,7 @@ function guardaCarrinhoNaConta(){
 function juntaCarrinhoDaConta(){
   if(!lojaOnline()) return;
   api('/api/carrinho').then(function(j){
-    var srv=(j.itens||[]).filter(function(i){ return porId(i.id); });
+    var srv=(j.itens||[]).filter(function(i){ return porId(i.id) && !eEsgotado(i.id); });
     if(!SEL.length && srv.length){ SEL=srv.map(function(i){ return {id:i.id,q:Math.min(QTD_MAX,i.quantidade||1)}; }); if(!CUPOM && j.cupom) CUPOM=j.cupom; salvaSel(); COTACAO=null; atualizaSel(); cotar(); }
     else if(SEL.length) guardaCarrinhoNaConta();
   }).catch(function(){});

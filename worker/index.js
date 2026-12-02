@@ -203,7 +203,7 @@ export default {
           return json({ erro: 'Rota não encontrada.' }, 404, cors || {});
       }
     } catch (e) {
-      if (e instanceof ErroCliente) return json({ erro: e.message }, 400, cors || {});
+      if (e instanceof ErroCliente) return json(e.esgotados ? { erro: e.message, esgotados: e.esgotados } : { erro: e.message }, 400, cors || {});
       console.error('erro inesperado', e && e.stack || e);
       return json({ erro: 'Não foi possível concluir agora. Tente de novo em instantes.' }, 500, cors || {});
     }
@@ -211,6 +211,9 @@ export default {
 };
 
 class ErroCliente extends Error {}
+// perfume marcado com "esgotado": true no produtos.json: o servidor recusa e diz quais saíram do carrinho
+const MSG_ESGOTADO = 'Esse perfume esgotou e saiu do seu carrinho.';
+function erroEsgotado(ids) { const e = new ErroCliente(MSG_ESGOTADO); e.esgotados = ids; return e; }
 
 // o que a Área do Representante (representantes.js) usa daqui
 function helpersRep() {
@@ -385,6 +388,7 @@ async function produtosOficiais(env) {
       titulo: [p.marca, p.nome, p.conc, p.vol].filter(Boolean).join(' '),
       precoCentavos: preco,
       ativo: p.ativo !== false,
+      esgotado: p.esgotado === true,
       estoque: Number.isInteger(p.estoque) ? p.estoque : null, // controle de estoque: preparado, ainda não usado
       ml: parseInt(String(p.vol || ''), 10) || null, // para escolher a caixa do frete
       tipo: p.tipo || '',
@@ -446,6 +450,8 @@ async function calcular(env, corpo, cepEntrega) {
   let pct = r.combinar === 'somar' ? pctBase + pctCupom : Math.max(pctBase, pctCupom);
   pct = Math.min(Math.max(pct, 0), r.descontoMaxPct);
 
+  const esgotados = itens.filter(({ id }) => { const p = produtos.get(id); return p && p.ativo && p.esgotado; }).map(i => i.id);
+  if (esgotados.length) throw erroEsgotado(esgotados);
   const linhas = itens.map(({ id, quantidade }) => {
     const p = produtos.get(id);
     if (!p || !p.ativo) throw new ErroCliente('Um dos perfumes do carrinho não está mais disponível. Atualize a página.');
@@ -1236,21 +1242,29 @@ async function salvarCarrinho(request, env) {
   const itens = (Array.isArray(corpo.itens) ? corpo.itens : []).slice(0, MAX_ITENS)
     .map(i => ({ id: String(i && i.id || '').slice(0, 100), quantidade: Math.min(MAX_QTD, Math.max(1, parseInt(i && i.quantidade, 10) || 1)) }))
     .filter(i => i.id);
+  // perfume esgotado não fica guardado no carrinho da conta
+  const produtos = await produtosOficiais(env).catch(() => null);
+  const esgotados = produtos ? itens.filter(i => (produtos.get(i.id) || {}).esgotado).map(i => i.id) : [];
+  const resp = esgotados.length ? { ok: true, esgotados, aviso: MSG_ESGOTADO } : { ok: true };
+  if (esgotados.length) itens.splice(0, itens.length, ...itens.filter(i => !esgotados.includes(i.id)));
   if (!itens.length) {
     await env.DB.prepare('DELETE FROM carrinhos WHERE email = ?1').bind(s.email).run();
-    return { ok: true };
+    return resp;
   }
   await env.DB.prepare(
     `INSERT INTO carrinhos (email, itens, cupom, atualizado_em) VALUES (?1, ?2, ?3, ?4)
      ON CONFLICT(email) DO UPDATE SET itens = excluded.itens, cupom = excluded.cupom, atualizado_em = excluded.atualizado_em`
   ).bind(s.email, JSON.stringify(itens), normalizaCupom(corpo.cupom) || null, new Date().toISOString()).run();
-  return { ok: true };
+  return resp;
 }
 async function lerCarrinho(request, env) {
   const s = await sessaoAtual(request, env);
   if (!s) return { itens: [] };
   const c = await env.DB.prepare('SELECT itens, cupom FROM carrinhos WHERE email = ?1').bind(s.email).first();
   let itens = []; try { itens = c ? JSON.parse(c.itens) : []; } catch (e) {}
+  const produtos = itens.length ? await produtosOficiais(env).catch(() => null) : null;
+  const esgotados = produtos ? itens.filter(i => (produtos.get(i && i.id) || {}).esgotado).map(i => i.id) : [];
+  if (esgotados.length) return { itens: itens.filter(i => !esgotados.includes(i.id)), cupom: c && c.cupom || '', esgotados, aviso: MSG_ESGOTADO };
   return { itens, cupom: c && c.cupom || '' };
 }
 
@@ -1280,7 +1294,7 @@ async function lembrarCarrinhos(env) {
   if (!site) return;
   for (const c of car) {
     let itens = []; try { itens = JSON.parse(c.itens) || []; } catch (e) {}
-    const linhas = itens.map(i => ({ p: produtos.get(i.id), q: i.quantidade || 1 })).filter(x => x.p && x.p.ativo);
+    const linhas = itens.map(i => ({ p: produtos.get(i.id), q: i.quantidade || 1 })).filter(x => x.p && x.p.ativo && !x.p.esgotado);
     if (!linhas.length) continue;
     const total = linhas.reduce((t, x) => t + x.p.precoCentavos * x.q, 0);
     const lista = linhas.map(x => `${x.q > 1 ? x.q + 'x ' : ''}${escHtml(x.p.titulo)} · ${reais(x.p.precoCentavos)}`).join('<br>');
