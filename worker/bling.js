@@ -250,8 +250,8 @@ export async function enviarPedidoBling(env, pedidoId, oficiais) {
 
 // Forma de pagamento do Bling para a parcela. Sem ela o Bling manda "99-Outros" e a SEFAZ rejeita a nota (436).
 // Usa BLING_FORMA_PIX / BLING_FORMA_CARTAO se estiverem preenchidos; senão procura no Bling pela forma ativa
-// do tipo certo (17 = Pix, 3 = cartão de crédito). Sem nenhuma, avisa no pedido em vez de gerar nota rejeitada.
-const TIPO_PIX = 17, TIPO_CARTAO = 3;
+// do tipo certo (Pix: 17 dinâmico ou 20 estático; cartão de crédito: 3). Sem nenhuma, avisa no pedido em vez de gerar nota rejeitada.
+const TIPOS_PIX = [17, 20], TIPOS_CARTAO = [3];
 let formasCache = null;
 async function formaPagamentoBling(env, pagamento) {
   const pix = pagamento === 'Pix';
@@ -261,8 +261,8 @@ async function formaPagamentoBling(env, pagamento) {
     const r = await bling(env, 'GET', '/formas-pagamentos?limite=100');
     formasCache = (r.data || []).filter(f => Number(f.situacao ?? 1) === 1);
   }
-  const tipo = pix ? TIPO_PIX : TIPO_CARTAO;
-  const f = formasCache.find(x => Number(x.tipoPagamento) === tipo);
+  const tipos = pix ? TIPOS_PIX : TIPOS_CARTAO;
+  const f = tipos.map(t => formasCache.find(x => Number(x.tipoPagamento) === t)).find(Boolean);
   if (!f) throw new ErroBling(`Falta a forma de pagamento "${pix ? 'Pix' : 'Cartão de crédito'}" no Bling (Cadastros > Formas de pagamento, tipo ${pix ? 'Pix' : 'Cartão de crédito'}). Sem ela a SEFAZ recusa a nota.`);
   return f.id;
 }
