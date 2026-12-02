@@ -40,7 +40,7 @@
  * Os cupons ficam na tabela "cupons" do banco D1 (não no código, porque o repositório é público).
  */
 
-import { rotaRep, salvarRepresentante, adminRepresentantesHtml, ADMIN_REP_CSS, representantesParaPainel, comissaoDaVenda } from './representantes.js';
+import { rotaRep, salvarRepresentante, adminRepresentantesHtml, ADMIN_REP_CSS, representantesParaPainel, comissaoDaVenda, aplicarRepresentantesDoPainel } from './representantes.js';
 import { blingConfigurado, linkConectar, retornoBling, enviarPedidoBling, rodadaBling, notasParaPainel, statusBling, nomeSituacaoNfe } from './bling.js';
 
 const MP_API = 'https://api.mercadopago.com';
@@ -1428,7 +1428,10 @@ export async function conferePedidoPainel(env, agora = new Date()) {
       body: JSON.stringify({ segredo: env.PLANILHA_SEGREDO, aba: 'cupons' }),
     });
     const c = JSON.parse(await r.text());
-    if (c && c.ok === true && Array.isArray(c.cupons)) await aplicarCuponsDoPainel(env, c.cupons);
+    if (c && c.ok === true && Array.isArray(c.cupons)) {
+      await aplicarCuponsDoPainel(env, c.cupons);
+      await aplicarRepresentantesDoPainel(env, helpersRep(), c.representantes, c.cupons).catch(e => console.error('representantes do painel', e && e.message));
+    }
   } catch (e) { return 'Drive sem resposta ao ler os cupons (tenta de novo no próximo minuto)'; }
   try { await enviarDadosPainel(env); } catch (e) { return 'sincronização falhou (tenta de novo no próximo minuto)'; }
   await env.DB.prepare('INSERT OR REPLACE INTO sincronia (nome, em, ok, resultado) VALUES (?1, ?2, 1, ?3)')
@@ -1513,6 +1516,8 @@ async function enviarDadosPainel(env) {
   if (ok && Array.isArray(resp.cupons)) {
     try { cuponsMsg = await aplicarCuponsDoPainel(env, resp.cupons); }
     catch (e) { cuponsMsg = 'cupons do Painel: erro (' + String(e && e.message).slice(0, 80) + '), nada mudou'; }
+    try { cuponsMsg += ' · ' + await aplicarRepresentantesDoPainel(env, helpersRep(), resp.representantes, resp.cupons); }
+    catch (e) { cuponsMsg += ' · representantes: erro (' + String(e && e.message).slice(0, 80) + ')'; }
   }
   await env.DB.prepare('INSERT OR REPLACE INTO sincronia (nome, em, ok, resultado) VALUES (?1, ?2, ?3, ?4)')
     .bind('painel', new Date().toISOString(), ok ? 1 : 0,

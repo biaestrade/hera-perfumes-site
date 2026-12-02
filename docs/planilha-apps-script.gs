@@ -20,9 +20,9 @@ function doPost(e) {
   if (!SEGREDO || SEGREDO === 'COLE_AQUI_O_SEGREDO' || d.segredo !== SEGREDO) return saida({ ok: false });
 
   if (d.aba === 'vendas') return saida({ ok: gravaVenda(d) });
-  if (d.aba === 'painel') { const ok = gravaDadosPainel(d.dados); return saida({ ok: ok, cupons: lerCuponsPainel() }); }
+  if (d.aba === 'painel') { const ok = gravaDadosPainel(d.dados); return saida({ ok: ok, cupons: lerCuponsPainel(), representantes: lerRepresentantesPainel() }); }
   if (d.aba === 'sincronizar') return saida({ ok: true, pedido_em: lerPedidoSincronia() });
-  if (d.aba === 'cupons') { const c = lerCuponsPainel(); return saida({ ok: !!c, cupons: c }); }
+  if (d.aba === 'cupons') { const c = lerCuponsPainel(); return saida({ ok: !!c, cupons: c, representantes: lerRepresentantesPainel() }); }
 
   const clientes = d.aba === 'clientes';
   const aba = SpreadsheetApp.openById(PLANILHA_ID).getSheetByName(clientes ? 'Clientes' : 'Newsletter');
@@ -104,6 +104,23 @@ function lerCuponsPainel() {
       if (!melhor || c.t > melhor.t || (c.t === melhor.t && c.m > melhor.m)) melhor = c;
     });
     return melhor ? melhor.j.cupons : null;
+  } catch (err) { return null; }
+}
+
+// Arquivo hera-representantes.json (o Painel grava): {"atualizado_em": ISO, "representantes": [...]}.
+// Com mais de um arquivo, vale o de "atualizado_em" mais recente. Sem arquivo ou sem leitura: null
+// (o site então monta os representantes a partir do campo "representante" dos cupons).
+const REPRESENTANTES_ARQUIVO = 'hera-representantes.json';
+function lerRepresentantesPainel() {
+  try {
+    let melhor = null;
+    arquivosDoPainel(REPRESENTANTES_ARQUIVO).forEach(function (f) {
+      const j = lerJson(f);
+      if (!j || !Array.isArray(j.representantes)) return;
+      const c = { j: j, t: quando(j.atualizado_em), m: f.getLastUpdated().getTime() };
+      if (!melhor || c.t > melhor.t || (c.t === melhor.t && c.m > melhor.m)) melhor = c;
+    });
+    return melhor ? melhor.j.representantes : null;
   } catch (err) { return null; }
 }
 

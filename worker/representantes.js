@@ -24,7 +24,7 @@ export function mesBr(iso) {
   return Number.isFinite(t) ? new Date(t - 3 * 3600e3).toISOString().slice(0, 7) : '';
 }
 function hojeBr() { return new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10); }
-function siteDe(env, request) { return (env.SITE_URL || new URL(request.url).origin).replace(/\/+$/, ''); }
+function siteDe(env, request) { return (env.SITE_URL || (request ? new URL(request.url).origin : '')).replace(/\/+$/, ''); }
 
 /* ---------------------------------------------------------------- vendas */
 
@@ -275,11 +275,12 @@ export async function adminRepresentantesHtml(env, h, url) {
       <form method="post" action="/api/admin/representante" class="inline"><input type="hidden" name="acao" value="despagar"><input type="hidden" name="id" value="${rep.id}"><input type="hidden" name="mes" value="${p.mes}"><button class="mini borda">desfazer</button></form></li>`).join('');
     linhas.push(`<details class="rep${rep.ativo ? '' : ' off'}"><summary><b>${h.escHtml(rep.nome)}</b><span>${h.escHtml(cupons.join(', ') || 'sem código')}</span>
       <span>${rep.comissao_pct}%</span><span>mês: ${reais(r.mes_comissao)}</span><span>a receber: ${reais(r.total_a_receber)}</span>
-      <span class="st ${rep.ativo ? (rep.senha_hash ? 'st-aprovado' : '') : 'st-off'}">${rep.ativo ? (rep.senha_hash ? 'ativo' : 'aguardando 1º acesso') : 'desativado'}</span></summary>
+      <span class="st ${rep.ativo ? (rep.senha_hash ? 'st-aprovado' : '') : 'st-off'}">${statusAcesso(rep)}</span>${rep.origem === 'painel' ? '<span class="st">pelo Painel</span>' : ''}</summary>
+      ${rep.origem === 'painel' ? '<p class="info"><b>Controlado pelo Painel da Hera.</b> Nome, e-mail, WhatsApp, %, códigos, acesso e comissões pagas vêm do Painel a cada sincronização: mude por lá (o que for mudado aqui é sobrescrito).</p>' : ''}
       <form method="post" action="/api/admin/representante" class="campos">
         <input type="hidden" name="acao" value="editar"><input type="hidden" name="id" value="${rep.id}">
         <label>Nome<input name="nome" required value="${h.escHtml(rep.nome)}"></label>
-        <label>E-mail<input name="email" type="email" required value="${h.escHtml(rep.email)}"></label>
+        <label>E-mail<input name="email" type="email" required value="${h.escHtml(rep.email || '')}"></label>
         <label>WhatsApp<input name="telefone" value="${h.escHtml(tel)}"></label>
         <label>% de comissão<input name="comissao_pct" inputmode="decimal" value="${rep.comissao_pct}"></label>
         <label>Códigos (separados por vírgula)<input name="cupons" value="${h.escHtml(cupons.join(', '))}"></label>
@@ -368,11 +369,14 @@ export async function salvarRepresentante(request, env, h) {
     if (acao === 'editar') return volta(`Dados de ${nome} salvos.`);
     const novo = await env.DB.prepare('SELECT * FROM representantes WHERE id = ?1').bind(repId).first();
     const r = await enviarLinkRep(env, h, request, novo, 'primeiro_acesso');
+    if (r.enviado || r.link_teste) await env.DB.prepare('UPDATE representantes SET convite_enviado_em = ?2 WHERE id = ?1').bind(repId, agora).run();
     return volta(r.enviado ? `${nome} cadastrado. O link de primeiro acesso foi enviado para ${email}.` : `${nome} cadastrado, mas o e-mail não saiu. Use "Reenviar link de acesso".`, r.link_teste);
   }
   if (acao === 'reenviar') {
     if (!rep.ativo) return volta('Reative o acesso antes de reenviar o link.');
+    if (!rep.email) return volta('Esse representante ainda não tem e-mail. Cadastre o e-mail no Painel.');
     const r = await enviarLinkRep(env, h, request, rep, 'primeiro_acesso');
+    if (r.enviado || r.link_teste) await env.DB.prepare('UPDATE representantes SET convite_enviado_em = ?2 WHERE id = ?1').bind(id, agora).run();
     return volta(r.enviado ? `Novo link de acesso enviado para ${rep.email} (vale 48 horas).` : 'O e-mail não saiu. Tente de novo em instantes.', r.link_teste);
   }
   if (acao === 'desativar' || acao === 'ativar') {
@@ -402,6 +406,136 @@ export async function salvarRepresentante(request, env, h) {
 
 /* --------------------------------------------------------- arquivo do Painel */
 
+export function statusAcesso(rep) {
+  if (!rep.ativo) return 'desativado';
+  if (!rep.email) return 'sem e-mail (sem acesso)';
+  return rep.senha_hash ? 'ativo' : (rep.convite_enviado_em ? 'aguardando 1º acesso' : 'convite não enviado');
+}
+
+// Lista que o Painel manda. Preferência: hera-representantes.json (com e-mail, WhatsApp, acesso e pagamentos).
+// Sem esse arquivo, monta a partir do campo "representante" de cada cupom do hera-cupons.json (sem e-mail = sem acesso ainda).
+export function representantesDoPainel(listaReps, listaCupons, h) {
+  const num = v => { const n = Number(String(v ?? '').replace(',', '.')); return Number.isFinite(n) ? n : NaN; };
+  const chaveNome = n => 'nome:' + String(n || '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ');
+  if (Array.isArray(listaReps)) {
+    const out = [];
+    for (const r of listaReps) {
+      if (!r || typeof r !== 'object') continue;
+      const nome = String(r.nome || '').trim().replace(/\s+/g, ' ').slice(0, 120);
+      if (!nome) continue;
+      const pct = num(r.comissao);
+      const pagamentos = Array.isArray(r.pagamentos) ? r.pagamentos.map(p => ({
+        mes: String(p && p.mes || ''), valor: Math.round(num(p && p.valor) * 100), pago_em: String(p && (p.pago_em || p.pagoEm) || '').slice(0, 10),
+      })).filter(p => /^\d{4}-\d{2}$/.test(p.mes) && p.valor >= 0 && /^\d{4}-\d{2}-\d{2}$/.test(p.pago_em)) : null;
+      out.push({
+        chave: r.id ? 'id:' + String(r.id).slice(0, 80) : chaveNome(nome), chaveNome: chaveNome(nome), nome,
+        email: h.emailValido(r.email), telefone: h.soNumeros(r.whatsapp || r.telefone).slice(0, 13) || null,
+        pct: pct >= 0 && pct <= 100 ? pct : null,
+        cupons: [...new Set((Array.isArray(r.cupons) ? r.cupons : String(r.cupons || '').split(/[,;\s]+/)).map(h.normalizaCupom).filter(Boolean))],
+        ativo: !(r.ativo === false || r.ativo === 0 || r.ativo === 'nao'),
+        reenviar_em: Number.isFinite(Date.parse(r.reenviar_acesso_em || '')) ? new Date(Date.parse(r.reenviar_acesso_em)).toISOString() : null,
+        pagamentos,
+      });
+    }
+    return { fonte: 'hera-representantes.json', lista: out };
+  }
+  const grupos = new Map();
+  for (const c of Array.isArray(listaCupons) ? listaCupons : []) {
+    const nome = String(c && c.representante || '').trim().replace(/\s+/g, ' ').slice(0, 120);
+    const codigo = h.normalizaCupom(c && c.codigo);
+    if (!nome || !codigo || /^hera( perfumes)?$/i.test(nome)) continue;
+    const k = chaveNome(nome);
+    const g = grupos.get(k) || { chave: k, chaveNome: k, nome, email: null, telefone: null, pct: null, cupons: [], ativo: false, reenviar_em: null, pagamentos: null, semContato: true };
+    g.cupons.push(codigo);
+    const pct = num(c.comissao); if (pct >= 0 && pct <= 100) g.pct = Math.max(g.pct ?? 0, pct);
+    if (!(c.ativo === false || c.ativo === 0 || c.ativo === 'nao')) g.ativo = true;
+    grupos.set(k, g);
+  }
+  return { fonte: 'hera-cupons.json', lista: [...grupos.values()] };
+}
+
+// Grava no site o que o Painel mandou. Nunca mexe em nada se a lista vier vazia.
+// Representante do Painel que sumiu da lista: acesso desativado (não apaga, as vendas continuam no histórico).
+export async function aplicarRepresentantesDoPainel(env, h, listaReps, listaCupons) {
+  const { fonte, lista } = representantesDoPainel(listaReps, listaCupons, h);
+  if (!lista.length) return `representantes do Painel: nenhum na lista (${fonte}), nada mudou`;
+  const agora = new Date().toISOString();
+  const existentes = (await env.DB.prepare('SELECT * FROM representantes').all()).results || [];
+  const chaveNomeDe = n => 'nome:' + String(n || '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ');
+  const codigosNoSite = new Set(((await env.DB.prepare('SELECT codigo FROM cupons').all()).results || []).map(c => c.codigo));
+  const vistos = new Set();
+  let novos = 0, convites = 0, desativados = 0;
+  for (const r of lista) {
+    let rep = existentes.find(x => x.painel_id === r.chave)
+      || (r.email && existentes.find(x => x.email === r.email))
+      || existentes.find(x => x.origem === 'painel' && chaveNomeDe(x.nome) === r.chaveNome)
+      || existentes.find(x => !x.painel_id && chaveNomeDe(x.nome) === r.chaveNome);
+    // e-mail já usado por outro representante: não troca (evita juntar duas pessoas)
+    const emailDeOutro = r.email && existentes.find(x => x.email === r.email && (!rep || x.id !== rep.id));
+    const email = r.semContato ? (rep ? rep.email : null) : (emailDeOutro ? (rep ? rep.email : null) : r.email);
+    const telefone = r.semContato ? (rep ? rep.telefone : null) : r.telefone;
+    const pct = r.pct ?? (rep ? rep.comissao_pct : 0);
+    if (!rep) {
+      const ins = await env.DB.prepare(`INSERT INTO representantes (nome, email, telefone, comissao_pct, ativo, criado_em, atualizado_em, origem, painel_id)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, 'painel', ?7)`).bind(r.nome, email, telefone, pct, r.ativo ? 1 : 0, agora, r.chave).run();
+      rep = await env.DB.prepare('SELECT * FROM representantes WHERE id = ?1').bind(ins.meta.last_row_id).first();
+      existentes.push(rep); novos++;
+    } else {
+      const trocouEmail = (rep.email || null) !== (email || null);
+      await env.DB.prepare(`UPDATE representantes SET nome = ?2, email = ?3, telefone = ?4, comissao_pct = ?5, ativo = ?6, origem = 'painel', painel_id = ?7,
+          atualizado_em = ?8, convite_enviado_em = CASE WHEN ?9 THEN NULL ELSE convite_enviado_em END,
+          senha_hash = CASE WHEN ?9 THEN NULL ELSE senha_hash END WHERE id = ?1`)
+        .bind(rep.id, r.nome, email, telefone, pct, r.ativo ? 1 : 0, r.chave, agora, trocouEmail && !!rep.email ? 1 : 0).run();
+      if (rep.ativo && !r.ativo) desativados++;
+      if ((rep.ativo && !r.ativo) || (trocouEmail && rep.email)) {
+        await env.DB.prepare('DELETE FROM rep_sessoes WHERE representante_id = ?1').bind(rep.id).run();
+        await env.DB.prepare('UPDATE rep_links SET usado_em = ?2 WHERE representante_id = ?1 AND usado_em IS NULL').bind(rep.id, agora).run();
+      }
+      rep = await env.DB.prepare('SELECT * FROM representantes WHERE id = ?1').bind(rep.id).first();
+    }
+    vistos.add(rep.id);
+    // códigos: só os que existem no site e não são de outro representante
+    const meus = r.cupons.filter(c => codigosNoSite.has(c));
+    const deOutros = meus.length ? ((await env.DB.prepare(`SELECT codigo FROM representante_cupons WHERE codigo IN (${meus.map((_, i) => '?' + (i + 1)).join(',')}) AND representante_id <> ?${meus.length + 1}`)
+      .bind(...meus, rep.id).all()).results || []).map(x => x.codigo) : [];
+    const ficam = meus.filter(c => !deOutros.includes(c));
+    if (ficam.length || r.cupons.length === 0) {
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM representante_cupons WHERE representante_id = ?1').bind(rep.id),
+        ...ficam.map(c => env.DB.prepare('INSERT INTO representante_cupons (codigo, representante_id) VALUES (?1, ?2)').bind(c, rep.id)),
+      ]);
+    }
+    // comissões pagas: a lista do Painel substitui a anterior
+    if (r.pagamentos) {
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM comissoes_pagas WHERE representante_id = ?1').bind(rep.id),
+        ...r.pagamentos.map(p => env.DB.prepare(`INSERT INTO comissoes_pagas (representante_id, mes, valor_centavos, pago_em, criado_em, origem) VALUES (?1, ?2, ?3, ?4, ?5, 'painel')
+          ON CONFLICT(representante_id, mes) DO UPDATE SET valor_centavos = ?3, pago_em = ?4, origem = 'painel'`).bind(rep.id, p.mes, p.valor, p.pago_em, agora)),
+      ]);
+    }
+    // convite: primeiro e-mail sai sozinho; "reenviar_acesso_em" mais novo que o último envio manda de novo
+    const precisaConvite = rep.ativo && rep.email && ((!rep.senha_hash && !rep.convite_enviado_em) || (r.reenviar_em && r.reenviar_em > (rep.convite_enviado_em || '')));
+    if (precisaConvite) {
+      const envio = await enviarLinkRep(env, h, null, rep, 'primeiro_acesso').catch(() => ({ enviado: false }));
+      if (envio.enviado || envio.link_teste) {
+        // guarda o maior entre "agora" e o pedido de reenvio, para o mesmo pedido não disparar outro e-mail
+        const marca = [new Date().toISOString(), r.reenviar_em || ''].sort().pop();
+        await env.DB.prepare('UPDATE representantes SET convite_enviado_em = ?2 WHERE id = ?1').bind(rep.id, marca).run();
+        convites++;
+      }
+    }
+  }
+  // do Painel e sumiu da lista: desativa
+  for (const x of existentes) {
+    if (x.origem === 'painel' && x.ativo && !vistos.has(x.id)) {
+      await env.DB.prepare('UPDATE representantes SET ativo = 0, atualizado_em = ?2 WHERE id = ?1').bind(x.id, agora).run();
+      await env.DB.prepare('DELETE FROM rep_sessoes WHERE representante_id = ?1').bind(x.id).run();
+      desativados++;
+    }
+  }
+  return `representantes do Painel (${fonte}): ${lista.length} na lista${novos ? ', ' + novos + ' novos' : ''}${convites ? ', ' + convites + ' convites enviados' : ''}${desativados ? ', ' + desativados + ' desativados' : ''}`;
+}
+
 export async function representantesParaPainel(env) {
   const reps = (await env.DB.prepare('SELECT * FROM representantes ORDER BY nome').all().catch(() => ({ results: [] }))).results || [];
   const mes = mesBr(new Date().toISOString());
@@ -409,7 +543,9 @@ export async function representantesParaPainel(env) {
   for (const rep of reps) {
     const r = await resumoRep(env, rep, mes);
     out.push({
-      nome: rep.nome, ativo: !!rep.ativo, comissao_pct: rep.comissao_pct, cupons: await cuponsDoRep(env, rep.id),
+      id: rep.painel_id && rep.painel_id.startsWith('id:') ? rep.painel_id.slice(3) : '', nome: rep.nome, ativo: !!rep.ativo,
+      acesso: statusAcesso(rep), tem_email: !!rep.email, convite_enviado_em: rep.convite_enviado_em || '', ultimo_acesso: rep.ultimo_acesso || '',
+      comissao_pct: rep.comissao_pct, cupons: await cuponsDoRep(env, rep.id),
       mes, vendas_mes: r.mes_vendas, comissao_mes: r.mes_comissao / 100,
       vendas_total: r.total_vendas, comissao_total: r.total_comissao / 100,
       comissao_paga: r.total_paga / 100, comissao_a_receber: r.total_a_receber / 100,
