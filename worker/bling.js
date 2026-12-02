@@ -207,7 +207,7 @@ export async function enviarPedidoBling(env, pedidoId, oficiais) {
       const somaItens = itens.reduce((s, i) => s + (i.unitario_centavos || 0) * i.quantidade, 0);
       const diferenca = somaItens + (p.frete_centavos || 0) - (p.total_centavos || 0); // arredondamento de cupom/Pix
       const data = (p.pago_em || p.criado_em || agoraIso()).slice(0, 10);
-      const formaId = Number(ent.pagamento === 'Pix' ? env.BLING_FORMA_PIX : env.BLING_FORMA_CARTAO) || 0;
+      const formaId = await formaPagamentoBling(env, ent.pagamento);
       const corpo = {
         numeroLoja: p.id, data, dataSaida: data, contato: { id: contato.id },
         itens: linhas,
@@ -246,6 +246,25 @@ export async function enviarPedidoBling(env, pedidoId, oficiais) {
       .bind(p.id, String(e.message || e).slice(0, 500), agoraIso()).run();
     throw e;
   }
+}
+
+// Forma de pagamento do Bling para a parcela. Sem ela o Bling manda "99-Outros" e a SEFAZ rejeita a nota (436).
+// Usa BLING_FORMA_PIX / BLING_FORMA_CARTAO se estiverem preenchidos; senão procura no Bling pela forma ativa
+// do tipo certo (17 = Pix, 3 = cartão de crédito). Sem nenhuma, avisa no pedido em vez de gerar nota rejeitada.
+const TIPO_PIX = 17, TIPO_CARTAO = 3;
+let formasCache = null;
+async function formaPagamentoBling(env, pagamento) {
+  const pix = pagamento === 'Pix';
+  const fixa = Number(pix ? env.BLING_FORMA_PIX : env.BLING_FORMA_CARTAO) || 0;
+  if (fixa) return fixa;
+  if (!formasCache) {
+    const r = await bling(env, 'GET', '/formas-pagamentos?limite=100');
+    formasCache = (r.data || []).filter(f => Number(f.situacao ?? 1) === 1);
+  }
+  const tipo = pix ? TIPO_PIX : TIPO_CARTAO;
+  const f = formasCache.find(x => Number(x.tipoPagamento) === tipo);
+  if (!f) throw new ErroBling(`Falta a forma de pagamento "${pix ? 'Pix' : 'Cartão de crédito'}" no Bling (Cadastros > Formas de pagamento, tipo ${pix ? 'Pix' : 'Cartão de crédito'}). Sem ela a SEFAZ recusa a nota.`);
+  return f.id;
 }
 
 async function atualizarNotaDoPedido(env, pedidoId, nfeId) {
