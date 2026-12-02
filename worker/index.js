@@ -40,6 +40,7 @@
  * Os cupons ficam na tabela "cupons" do banco D1 (não no código, porque o repositório é público).
  */
 
+import { rotaRep, salvarRepresentante, adminRepresentantesHtml, ADMIN_REP_CSS, representantesParaPainel, comissaoDaVenda } from './representantes.js';
 import { blingConfigurado, linkConectar, retornoBling, enviarPedidoBling, rodadaBling, notasParaPainel, statusBling, nomeSituacaoNfe } from './bling.js';
 
 const MP_API = 'https://api.mercadopago.com';
@@ -78,6 +79,8 @@ export default {
     }
 
     try {
+      // Área do Representante (/api/rep/...): login próprio, separado da conta de cliente
+      if (url.pathname.startsWith('/api/rep/')) return await rotaRep(request, env, url, cors, helpersRep());
       switch (`${request.method} ${url.pathname}`) {
         case 'POST /api/cotacao':
           if (!cors) return json({ erro: 'Origem não permitida.' }, 403);
@@ -163,6 +166,9 @@ export default {
           return json(await sair(request, env), 200, cors);
         case 'POST /api/admin/pedido':
           return await salvarAdmin(request, env);
+        case 'POST /api/admin/representante':
+          if (!senhaAdminOk(request, env)) return pedeSenha();
+          return await salvarRepresentante(request, env, helpersRep());
         case 'GET /api/relatorio.csv':
           return await relatorio(request, env, url);
         case 'POST /api/painel/sincronizar': {
@@ -199,6 +205,12 @@ export default {
 };
 
 class ErroCliente extends Error {}
+
+// o que a Área do Representante (representantes.js) usa daqui
+function helpersRep() {
+  return { json, lerCorpo, ErroCliente, emailValido, tokenNovo, hashDe, escHtml, mandarEmail, moldeEmail,
+    hashSenha, senhaConfere, senhaValida, normalizaCupom, soNumeros };
+}
 
 /* ------------------------------------------------------------------ regras */
 
@@ -393,6 +405,10 @@ async function buscaCupom(env, codigo) {
   // código com data final: depois do dia, para de valer (horário de Brasília)
   const hoje = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
   if (c.valido_ate && String(c.valido_ate).slice(0, 10) < hoje) return null;
+  const rep = await env.DB.prepare(
+    'SELECT r.nome, r.comissao_pct FROM representante_cupons rc JOIN representantes r ON r.id = rc.representante_id WHERE rc.codigo = ?1'
+  ).bind(c.codigo).first().catch(() => null);
+  if (rep) { c.representante = rep.nome; c.comissao_pct = rep.comissao_pct; }
   return c;
 }
 
@@ -1381,7 +1397,7 @@ async function sairDosLembretes(url, env) {
 // último pedido já atendido), roda a sincronização completa: relê hera-cupons.json, grava os cupons e devolve
 // o hera-site-dados.json com cupons_ativos. Sem arquivo, sem mudança ou com o Drive fora do ar: não faz nada
 // (os cupons que já estão no banco continuam valendo e o carrinho não depende disso).
-export const CRON_PEDIDO_PAINEL = '* * * * *';
+const CRON_PEDIDO_PAINEL = '* * * * *';
 export async function conferePedidoPainel(env, agora = new Date()) {
   if (!env.PLANILHA_URL || !env.PLANILHA_SEGREDO || !env.DB) return 'não configurado';
   if (agora.getUTCMinutes() % 30 === 0) return 'rodada de 30 minutos';   // nessa hora a sincronização completa já roda
@@ -1457,6 +1473,11 @@ async function enviarDadosPainel(env) {
     `SELECT codigo FROM cupons WHERE ativo = 1 AND (valido_ate IS NULL OR valido_ate = '' OR substr(valido_ate, 1, 10) >= ?1) ORDER BY codigo`
   ).bind(hojeBr).all()).results || []).map(c => c.codigo);
 
+  // % do representante dono de cada código (a comissão do pedido segue a mesma regra da Área do Representante)
+  const pctRep = new Map((((await env.DB.prepare(
+    'SELECT rc.codigo, r.comissao_pct FROM representante_cupons rc JOIN representantes r ON r.id = rc.representante_id'
+  ).all().catch(() => ({ results: [] }))).results) || []).map(x => [x.codigo, x.comissao_pct]));
+
   const dados = {
     gerado_em: iso(agora), modo: env.MODO || 'teste', cupons_ativos: cuponsAtivos,
     // vendas pagas agrupadas pelo código promocional ('' = sem código), valores em reais
@@ -1473,9 +1494,12 @@ async function enviarDadosPainel(env) {
     checkouts: chk.map(p => ({ pedido: p.id, criado_em: p.criado_em, status: p.status, email: p.email_cliente || '', ...entregaNome(p.entrega), itens: resumo(p.itens), valor: (p.total_centavos || 0) / 100, cupom: p.cupom || '', modo: p.modo })),
     pedidos: ped.map(p => ({ pedido: p.id, canal: 'Site', pago_em: p.pago_em || '', status: p.status, envio: p.status_envio || 'aguardando', transportadora: p.transportadora || '', rastreio: p.rastreio_codigo || '', rastreio_url: p.rastreio_url || '', enviado_em: p.enviado_em || '', entregue_em: p.entregue_em || '', modo: p.modo,
       ...entregaNome(p.entrega), email: p.email_cliente || '', valor: (p.total_centavos || 0) / 100,
+      cupom: p.cupom || '', desconto: (p.desconto_centavos || 0) / 100, comissao: (pctRep.has(p.cupom) ? comissaoDaVenda(p, pctRep.get(p.cupom)) : (p.comissao_centavos || 0)) / 100, frete: (p.frete_centavos || 0) / 100,
+      itens: (() => { try { return JSON.parse(p.itens || '[]').map(i => ({ nome: i.titulo || titulo(i.id), qtd: i.quantidade || 1, preco: (i.unitario_centavos || 0) / 100 })); } catch (e) { return []; } })(),
       bling: p.bling_pedido_id ? 'no Bling' : (p.bling_erro ? 'erro: ' + p.bling_erro : ''),
       nota: p.nfe_numero || '', nota_situacao: nomeSituacaoNfe(p.nfe_situacao), nota_link: p.nfe_link || p.nota_fiscal_url || '' })),
     notas_fiscais: await notasParaPainel(env).catch(() => ({ conectado: false, notas: [] })),
+    representantes: await representantesParaPainel(env).catch(() => []),
   };
   const r = await fetch(env.PLANILHA_URL, {
     method: 'POST', redirect: 'follow', signal: AbortSignal.timeout(60000),
@@ -1812,8 +1836,8 @@ input,select{min-height:38px;border:1px solid #d9cbc4;border-radius:8px;padding:
 .porcod{background:#fff;border:1px solid #eadfd8;border-radius:14px;padding:16px;margin:0 0 16px;overflow-x:auto}.porcod h2{font-family:Georgia,serif;font-weight:400;font-size:20px;margin:0 0 10px}
 .porcod table{border-collapse:collapse;width:100%;font-size:14px;min-width:640px}.porcod th,.porcod td{text-align:left;padding:8px 10px;border-bottom:1px solid #f0e6e0}
 .porcod th{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#88072B}.porcod td:nth-child(n+3),.porcod th:nth-child(n+3){text-align:right}
-.porcod tr.sel td{background:#fbf0f2;font-weight:600}.porcod tr.tot td{font-weight:700;border-bottom:0}.porcod a{color:#88072B;font-weight:600}.porcod .filtro{margin:12px 0 0;font-size:14px}.bling{background:#fff;border:1px solid #eadfd8;border-radius:12px;padding:12px 14px;margin:0 0 14px;font-size:14px}.bling.ok2{border-color:#bfe3cb}.btn{display:inline-block;margin-top:6px;background:#3B0B18;color:#fff;padding:8px 16px;border-radius:999px;text-decoration:none}.bl{margin-top:10px;font-size:13px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}.bl .er{color:#9a1c1c}.bl button{min-height:30px;padding:0 14px;font-size:12px}.ent{margin-top:8px;font-size:13px;background:#fbf7f2;border-radius:8px;padding:8px 10px}</style></head><body>
-<h1>Pedidos · Hera Perfumes</h1>${blingBox}${resumoHtml}<p>Com a etiqueta paga na SuperFrete, o código de rastreio entra sozinho no pedido (em até 30 minutos) e a cliente vê em "Minha conta". Quando a SuperFrete marcar como postada, o pedido vira <b>Enviado</b> e a cliente recebe um e-mail. Você também pode preencher à mão.</p>${aviso}${linhas}</body></html>`;
+.porcod tr.sel td{background:#fbf0f2;font-weight:600}.porcod tr.tot td{font-weight:700;border-bottom:0}.porcod a{color:#88072B;font-weight:600}.porcod .filtro{margin:12px 0 0;font-size:14px}.bling{background:#fff;border:1px solid #eadfd8;border-radius:12px;padding:12px 14px;margin:0 0 14px;font-size:14px}.bling.ok2{border-color:#bfe3cb}.btn{display:inline-block;margin-top:6px;background:#3B0B18;color:#fff;padding:8px 16px;border-radius:999px;text-decoration:none}.bl{margin-top:10px;font-size:13px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}.bl .er{color:#9a1c1c}.bl button{min-height:30px;padding:0 14px;font-size:12px}.ent{margin-top:8px;font-size:13px;background:#fbf7f2;border-radius:8px;padding:8px 10px}${ADMIN_REP_CSS}</style></head><body>
+<h1>Pedidos · Hera Perfumes</h1>${blingBox}${resumoHtml}<div id="representantes">${await adminRepresentantesHtml(env, helpersRep(), url).catch(e => '<p>Representantes: ' + escHtml(e.message) + '</p>')}</div><p>Com a etiqueta paga na SuperFrete, o código de rastreio entra sozinho no pedido (em até 30 minutos) e a cliente vê em "Minha conta". Quando a SuperFrete marcar como postada, o pedido vira <b>Enviado</b> e a cliente recebe um e-mail. Você também pode preencher à mão.</p>${aviso}${linhas}</body></html>`;
   return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
 

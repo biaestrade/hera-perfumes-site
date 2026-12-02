@@ -1576,6 +1576,14 @@ try{ SEL=JSON.parse(localStorage.getItem('hera-selecao')||'[]'); }catch(e){ SEL=
 // versão antiga guardava só os ids; converte para {id, q}
 SEL=(Array.isArray(SEL)?SEL:[]).map(function(x){ return typeof x==='string'?{id:x,q:1}:x; }).filter(function(x){ return x && x.id && x.q>0; });
 var CUPOM=''; try{ CUPOM=localStorage.getItem('hera-cupom')||''; }catch(e){}
+// link do representante: ?cupom=CODIGO já deixa o código no carrinho (o servidor confere se vale na hora de calcular)
+(function(){ try{
+  var q=new URLSearchParams(location.search), c=(q.get('cupom')||'').trim().toUpperCase().replace(/\s+/g,'').slice(0,30);
+  if(!c || !/^[A-Z0-9_\-]+$/.test(c)) return;
+  CUPOM=c; try{ localStorage.setItem('hera-cupom',c); }catch(e){}
+  q.delete('cupom'); var resto=q.toString();
+  history.replaceState(null,'',location.pathname+(resto?'?'+resto:'')+location.hash);
+}catch(e){} })();
 var COTACAO=null;   // resposta do servidor (preços, descontos e cupom conferidos lá)
 var QTD_MAX=10;
 function salvaSel(){ try{ localStorage.setItem('hera-selecao',JSON.stringify(SEL)); localStorage.setItem('hera-cupom',CUPOM); localStorage.setItem('hera-cep',CEP_FRETE); localStorage.setItem('hera-servico',String(SERVICO_FRETE||'')); }catch(e){} }
