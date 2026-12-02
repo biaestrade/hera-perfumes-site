@@ -55,6 +55,7 @@ export default {
       return;
     }
     ctx.waitUntil((blingConfigurado(env) ? produtosOficiais(env).then(of => rodadaBling(env, of)).catch(e => console.error('bling', e && e.message)) : Promise.resolve())
+      .then(() => emailsNotaFiscal(env)).catch(e => console.error('e-mail da nota', e && e.message))
       .then(() => enviarDadosPainel(env)).catch(e => console.error('dados do painel', e && e.message)));
     ctx.waitUntil(lembrarCarrinhos(env).catch(e => console.error('lembrete de carrinho', e && e.message)));
     ctx.waitUntil(rodadaAvisos(env).catch(e => console.error('avisos', e && e.message)));
@@ -119,7 +120,7 @@ export default {
           const id = String(f.get('id') || '');
           await env.DB.prepare('UPDATE pedidos SET bling_tentativas = 0, bling_erro = NULL WHERE id = ?1').bind(id).run();
           let msg = 'enviado';
-          try { await enviarPedidoBling(env, id, await produtosOficiais(env)); } catch (e) { msg = 'erro'; }
+          try { await enviarPedidoBling(env, id, await produtosOficiais(env)); await emailsNotaFiscal(env).catch(() => {}); } catch (e) { msg = 'erro'; }
           return Response.redirect(new URL(`/admin?bling=${encodeURIComponent(id)}&r=${msg}`, request.url).toString(), 303);
         }
         case 'POST /api/newsletter':
@@ -737,6 +738,7 @@ async function webhook(request, env, url, ctx) {
     const tarefa = avisarPedidoPago(env, new URL(request.url).origin, pedidoId).catch(e => console.error('aviso de pedido', e))
       .then(() => avisoNovaVenda(env, pedidoId, formaDoPagamento(pg))).catch(e => console.error('aviso de venda', e && e.message))
       .then(() => blingAoPagar(env, pedidoId)).catch(e => console.error('bling', e && e.message))
+      .then(() => emailsNotaFiscal(env)).catch(e => console.error('e-mail da nota', e && e.message))
       .then(() => etiquetaSuperFrete(env, pedidoId)).catch(e => console.error('etiqueta', e && e.message))
       .then(() => enviarDadosPainel(env)).catch(e => console.error('dados do painel', e && e.message));
     if (ctx && ctx.waitUntil) ctx.waitUntil(tarefa); else await tarefa;
@@ -1003,6 +1005,37 @@ export async function avisoNovaVenda(env, pedidoId, forma) {
     await env.DB.prepare('UPDATE pedidos SET aviso_venda_erro = ?2 WHERE id = ?1').bind(pedidoId, String(e && e.message || e).slice(0, 300)).run().catch(() => {});
     return 'erro';
   }
+}
+
+// ---- E-mail da Hera com a nota fiscal (além do e-mail do próprio Bling) ----
+// Quando a SEFAZ autoriza a nota (situação 5, 6 ou 7 no Bling) e o link do PDF já veio, manda uma vez só para a cliente.
+// Pedidos de teste nunca recebem. Se o envio falhar, tenta de novo na próxima rodada (a marca só fica se saiu).
+export async function emailsNotaFiscal(env) {
+  if (!env.RESEND_API_KEY || !env.DB) return 0;
+  const { results } = await env.DB.prepare(
+    `SELECT * FROM pedidos WHERE nfe_situacao IN (5, 6, 7) AND COALESCE(nfe_link, nota_fiscal_url) IS NOT NULL
+       AND nfe_email_em IS NULL AND email_cliente IS NOT NULL AND COALESCE(modo, '') <> 'teste' LIMIT 20`
+  ).all();
+  const site = (env.SITE_URL || '').replace(/\/+$/, '');
+  let enviados = 0;
+  for (const p of results || []) {
+    const trava = await env.DB.prepare("UPDATE pedidos SET nfe_email_em = 'enviando' WHERE id = ?1 AND nfe_email_em IS NULL").bind(p.id).run();
+    if (!trava.meta || trava.meta.changes !== 1) continue;
+    let ent = null; try { ent = JSON.parse(p.entrega || 'null'); } catch (e) {}
+    const nome = ent && ent.nome ? escHtml(String(ent.nome).trim().split(/\s+/)[0]) + ', a' : 'A';
+    const link = p.nfe_link || p.nota_fiscal_url;
+    try {
+      await mandarEmail(env, p.email_cliente, `Sua nota fiscal · pedido ${p.id}`,
+        moldeEmail('Sua nota fiscal', `${nome} nota fiscal do seu pedido <b>${escHtml(p.id)}</b> foi emitida${p.nfe_numero ? ' (nota nº ' + escHtml(String(p.nfe_numero).replace(/^0+/, '')) + ')' : ''}.<br><br>` +
+          `Toque no botão para ver e baixar. Ela também fica guardada em Minha conta${site ? ', no site da Hera' : ''}.`, 'Baixar a nota fiscal', link, true));
+      await env.DB.prepare('UPDATE pedidos SET nfe_email_em = ?2 WHERE id = ?1').bind(p.id, new Date().toISOString()).run();
+      enviados++;
+    } catch (e) {
+      console.error('e-mail da nota falhou', p.id, e && e.message);
+      await env.DB.prepare('UPDATE pedidos SET nfe_email_em = NULL WHERE id = ?1').bind(p.id).run();
+    }
+  }
+  return enviados;
 }
 
 // Uma linha por pedido pago na aba "Vendas do site". Se a planilha falhar, o pedido continua salvo no banco.
