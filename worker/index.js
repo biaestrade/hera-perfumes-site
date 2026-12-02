@@ -40,7 +40,7 @@
  * Os cupons ficam na tabela "cupons" do banco D1 (não no código, porque o repositório é público).
  */
 
-import { rotaRep, salvarRepresentante, adminRepresentantesHtml, ADMIN_REP_CSS, representantesParaPainel, comissaoDaVenda, aplicarRepresentantesDoPainel } from './representantes.js';
+import { rotaRep, salvarRepresentante, adminRepresentantesHtml, paginaAdminRepresentantes, ADMIN_REP_CSS, representantesParaPainel, comissaoDaVenda, aplicarRepresentantesDoPainel } from './representantes.js';
 import { blingConfigurado, linkConectar, retornoBling, enviarPedidoBling, rodadaBling, notasParaPainel, statusBling, nomeSituacaoNfe } from './bling.js';
 
 const MP_API = 'https://api.mercadopago.com';
@@ -64,6 +64,11 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === '/admin') return await painelAdmin(request, env);
+    if (url.pathname === '/admin/representantes' || url.pathname === '/admin/representantes/') {
+      if (!env.RELATORIO_SENHA) return new Response('Defina o segredo RELATORIO_SENHA no Cloudflare.', { status: 503 });
+      if (!senhaAdminOk(request, env)) return pedeSenha();
+      return await paginaAdminRepresentantes(request, env, helpersRep());
+    }
     if (!url.pathname.startsWith('/api/')) {
       // ambiente de teste: o próprio Worker serve as páginas do site
       if (env.ASSETS && request.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html' || /^\/p\/[^/]+\/?$/.test(url.pathname))) {
@@ -209,7 +214,7 @@ class ErroCliente extends Error {}
 // o que a Área do Representante (representantes.js) usa daqui
 function helpersRep() {
   return { json, lerCorpo, ErroCliente, emailValido, tokenNovo, hashDe, escHtml, mandarEmail, moldeEmail,
-    hashSenha, senhaConfere, senhaValida, normalizaCupom, soNumeros };
+    hashSenha, senhaConfere, senhaValida, normalizaCupom, soNumeros, cpfValido };
 }
 
 /* ------------------------------------------------------------------ regras */
@@ -1842,7 +1847,7 @@ input,select{min-height:38px;border:1px solid #d9cbc4;border-radius:8px;padding:
 .porcod table{border-collapse:collapse;width:100%;font-size:14px;min-width:640px}.porcod th,.porcod td{text-align:left;padding:8px 10px;border-bottom:1px solid #f0e6e0}
 .porcod th{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#88072B}.porcod td:nth-child(n+3),.porcod th:nth-child(n+3){text-align:right}
 .porcod tr.sel td{background:#fbf0f2;font-weight:600}.porcod tr.tot td{font-weight:700;border-bottom:0}.porcod a{color:#88072B;font-weight:600}.porcod .filtro{margin:12px 0 0;font-size:14px}.bling{background:#fff;border:1px solid #eadfd8;border-radius:12px;padding:12px 14px;margin:0 0 14px;font-size:14px}.bling.ok2{border-color:#bfe3cb}.btn{display:inline-block;margin-top:6px;background:#3B0B18;color:#fff;padding:8px 16px;border-radius:999px;text-decoration:none}.bl{margin-top:10px;font-size:13px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}.bl .er{color:#9a1c1c}.bl button{min-height:30px;padding:0 14px;font-size:12px}.ent{margin-top:8px;font-size:13px;background:#fbf7f2;border-radius:8px;padding:8px 10px}${ADMIN_REP_CSS}</style></head><body>
-<h1>Pedidos · Hera Perfumes</h1>${blingBox}${resumoHtml}<div id="representantes">${await adminRepresentantesHtml(env, helpersRep(), url).catch(e => '<p>Representantes: ' + escHtml(e.message) + '</p>')}</div><p>Com a etiqueta paga na SuperFrete, o código de rastreio entra sozinho no pedido (em até 30 minutos) e a cliente vê em "Minha conta". Quando a SuperFrete marcar como postada, o pedido vira <b>Enviado</b> e a cliente recebe um e-mail. Você também pode preencher à mão.</p>${aviso}${linhas}</body></html>`;
+<h1>Pedidos · Hera Perfumes</h1>${blingBox}${resumoHtml}<div id="representantes">${await adminRepresentantesHtml(env, helpersRep()).catch(e => '<p>Representantes: ' + escHtml(e.message) + '</p>')}</div><p>Com a etiqueta paga na SuperFrete, o código de rastreio entra sozinho no pedido (em até 30 minutos) e a cliente vê em "Minha conta". Quando a SuperFrete marcar como postada, o pedido vira <b>Enviado</b> e a cliente recebe um e-mail. Você também pode preencher à mão.</p>${aviso}${linhas}</body></html>`;
   return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
 

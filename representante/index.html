@@ -134,7 +134,7 @@ footer{padding:20px 0 calc(28px + env(safe-area-inset-bottom));text-align:center
       <p class="eyebrow">Representantes</p>
       <h1>Entrar</h1>
       <p class="sub">Acompanhe suas vendas e sua comissão.</p>
-      <label class="campo"><span>E-mail</span><input type="email" name="email" autocomplete="username" required inputmode="email"></label>
+      <label class="campo"><span>Login</span><input type="text" name="login" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
       <label class="campo"><span>Senha</span><input type="password" name="senha" autocomplete="current-password" required></label>
       <button class="btn btn-escuro" type="submit">Entrar</button>
       <p class="msg" aria-live="polite"></p>
@@ -147,7 +147,7 @@ footer{padding:20px 0 calc(28px + env(safe-area-inset-bottom));text-align:center
     <form class="cartao" id="form-esqueci">
       <p class="eyebrow">Representantes</p>
       <h1>Esqueci minha senha</h1>
-      <p class="sub">Digite seu e-mail de representante. Enviamos um link para você criar uma nova senha.</p>
+      <p class="sub">Digite o e-mail que você cadastrou no primeiro acesso. Enviamos um link para criar uma nova senha. Ainda não entrou nenhuma vez? Fale com a Hera.</p>
       <label class="campo"><span>E-mail</span><input type="email" name="email" autocomplete="username" required inputmode="email"></label>
       <button class="btn btn-escuro" type="submit">Enviar link</button>
       <p class="msg" aria-live="polite"></p>
@@ -167,6 +167,23 @@ footer{padding:20px 0 calc(28px + env(safe-area-inset-bottom));text-align:center
       <button class="btn btn-escuro" type="submit">Salvar e entrar</button>
       <p class="msg" aria-live="polite"></p>
       <div class="rodape"><button class="btn-link" type="button" data-ir="login">Já tenho senha</button></div>
+    </form>
+  </section>
+
+  <!-- 1º acesso: CPF, e-mail, WhatsApp e senha nova -->
+  <section class="entrada" id="tela-cadastro" hidden>
+    <form class="cartao" id="form-cadastro" autocomplete="on">
+      <p class="eyebrow">Primeiro acesso</p>
+      <h1 id="cadastro-titulo">Bem-vindo(a)!</h1>
+      <p class="sub">Antes de começar, complete seu cadastro e crie uma senha só sua. A senha que a Hera passou deixa de valer.</p>
+      <label class="campo"><span>CPF</span><input type="text" name="cpf" inputmode="numeric" autocomplete="off" maxlength="14" placeholder="000.000.000-00" required></label>
+      <label class="campo"><span>E-mail</span><input type="email" name="email" autocomplete="email" inputmode="email" required></label>
+      <label class="campo"><span>WhatsApp</span><input type="tel" name="telefone" inputmode="tel" autocomplete="tel" maxlength="15" placeholder="(11) 90000-0000" required></label>
+      <label class="campo"><span>Nova senha</span><input type="password" name="senha" autocomplete="new-password" minlength="8" required></label>
+      <label class="campo"><span>Repita a nova senha</span><input type="password" name="senha2" autocomplete="new-password" minlength="8" required></label>
+      <p class="dica">Pelo menos 8 caracteres. Seus dados ficam só com a Hera, para o pagamento das comissões.</p>
+      <button class="btn btn-escuro" type="submit">Salvar e entrar</button>
+      <p class="msg" aria-live="polite"></p>
     </form>
   </section>
 
@@ -212,8 +229,8 @@ footer{padding:20px 0 calc(28px + env(safe-area-inset-bottom));text-align:center
   }
   function guarda(s){ sessao = s || ''; try { if (s) localStorage.setItem(CHAVE, s); else localStorage.removeItem(CHAVE); } catch(e) {} }
   function mostra(tela){
-    ['carregando','login','esqueci','senha','painel'].forEach(function(t){ $('tela-'+t).hidden = t !== tela; });
-    $('sair').hidden = tela !== 'painel';
+    ['carregando','login','esqueci','senha','cadastro','painel'].forEach(function(t){ $('tela-'+t).hidden = t !== tela; });
+    $('sair').hidden = tela !== 'painel' && tela !== 'cadastro';
     window.scrollTo(0, 0);
     var f = document.querySelector('#tela-'+tela+' input'); if (f && tela !== 'painel') setTimeout(function(){ f.focus(); }, 50);
   }
@@ -224,7 +241,7 @@ footer{padding:20px 0 calc(28px + env(safe-area-inset-bottom));text-align:center
 
   $('form-login').addEventListener('submit', function(e){
     e.preventDefault(); var f = e.target; msg(f, ''); ocupado(f, true);
-    api('/api/rep/login', { email: f.email.value, senha: f.senha.value }).then(function(j){
+    api('/api/rep/login', { login: f.login.value, senha: f.senha.value }).then(function(j){
       ocupado(f, false);
       if (j.sessao) { guarda(j.sessao); f.senha.value = ''; carregaPainel(); }
       else msg(f, j.erro || 'Não foi possível entrar agora.', 'erro');
@@ -252,6 +269,33 @@ footer{padding:20px 0 calc(28px + env(safe-area-inset-bottom));text-align:center
     }).catch(function(){ ocupado(f, false); msg(f, 'Sem conexão. Tente de novo.', 'erro'); });
   });
 
+  // máscaras simples
+  var soNum = function(v){ return String(v||'').replace(/\D/g,''); };
+  $('form-cadastro').cpf.addEventListener('input', function(){ var d = soNum(this.value).slice(0,11); this.value = d.replace(/^(\d{3})(\d)/,'$1.$2').replace(/^(\d{3})\.(\d{3})(\d)/,'$1.$2.$3').replace(/\.(\d{3})(\d{1,2})$/,'.$1-$2'); });
+  $('form-cadastro').telefone.addEventListener('input', function(){ var d = soNum(this.value).slice(0,11); this.value = d.length > 10 ? d.replace(/^(\d{2})(\d{5})(\d{0,4}).*/,'($1) $2-$3') : d.replace(/^(\d{2})(\d{0,4})(\d{0,4}).*/, function(_,a,b,c){ return '('+a+') '+b+(c?'-'+c:''); }); });
+  function cpfOk(c){ c = soNum(c); if (c.length !== 11 || /^(\d)\1{10}$/.test(c)) return false; for (var t = 9; t < 11; t++){ var s = 0; for (var i = 0; i < t; i++) s += Number(c[i]) * (t + 1 - i); if (((s * 10) % 11) % 10 !== Number(c[t])) return false; } return true; }
+  function mostraCadastro(d){
+    var f = $('form-cadastro');
+    $('cadastro-titulo').textContent = 'Bem-vindo(a)' + (d && d.nome ? ', ' + d.nome : '') + '!';
+    if (d && d.email && !f.email.value) f.email.value = d.email;
+    if (d && d.telefone && !f.telefone.value) { f.telefone.value = d.telefone; f.telefone.dispatchEvent(new Event('input')); }
+    mostra('cadastro');
+  }
+  $('form-cadastro').addEventListener('submit', function(e){
+    e.preventDefault(); var f = e.target; msg(f, '');
+    if (!cpfOk(f.cpf.value)) return msg(f, 'Confira o CPF.', 'erro');
+    var tel = soNum(f.telefone.value); if (tel.length < 10) return msg(f, 'Confira o WhatsApp com DDD.', 'erro');
+    if (f.senha.value.length < 8) return msg(f, 'A senha precisa ter pelo menos 8 caracteres.', 'erro');
+    if (f.senha.value !== f.senha2.value) return msg(f, 'As duas senhas não são iguais.', 'erro');
+    ocupado(f, true);
+    api('/api/rep/cadastro', { cpf: f.cpf.value, email: f.email.value, telefone: tel, senha: f.senha.value }).then(function(j){
+      ocupado(f, false);
+      if (j.ok) { f.senha.value = ''; f.senha2.value = ''; carregaPainel(); }
+      else if (j._status === 401) { guarda(''); mostra('login'); }
+      else msg(f, j.erro || 'Não foi possível salvar agora.', 'erro');
+    }).catch(function(){ ocupado(f, false); msg(f, 'Sem conexão. Tente de novo.', 'erro'); });
+  });
+
   $('sair').addEventListener('click', function(){
     api('/api/rep/sair', {}).catch(function(){}).then(function(){ guarda(''); mostra('login'); });
   });
@@ -268,6 +312,7 @@ footer{padding:20px 0 calc(28px + env(safe-area-inset-bottom));text-align:center
     if (!sessao) return mostra('login');
     api('/api/rep/painel' + (mes ? '?mes=' + encodeURIComponent(mes) : '')).then(function(d){
       if (d._status === 401) { guarda(''); return mostra('login'); }
+      if (d._status === 403 && d.erro === 'cadastro') return mostraCadastro(d);
       if (d.erro) { mostra('login'); return msg($('form-login'), d.erro, 'erro'); }
       desenha(d); mostra('painel');
     }).catch(function(){ mostra('login'); msg($('form-login'), 'Sem conexão. Tente de novo.', 'erro'); });
