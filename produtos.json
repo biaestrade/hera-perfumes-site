@@ -7,7 +7,7 @@
   "vol": "100 ml",
   "genero": "Feminino",
   "preco": 709.7,
-  "preco_de": 729.0,
+  "preco_de": 801.9,
   "estoque": 0,
   "familia": "Floral Frutado Gourmand",
   "acordes": [
@@ -97,7 +97,7 @@
   "vol": "80 ml",
   "genero": "Feminino",
   "preco": 710.4,
-  "preco_de": 730.0,
+  "preco_de": 803.0,
   "estoque": 0,
   "familia": "Âmbar floral",
   "acordes": [
@@ -186,7 +186,7 @@
   "vol": "100 ml",
   "genero": "Feminino",
   "preco": 964.8,
-  "preco_de": 969.0,
+  "preco_de": 1065.9,
   "estoque": 0,
   "familia": "Floral Frutado",
   "acordes": [
@@ -273,8 +273,8 @@
   "conc": "Eau de Toilette",
   "vol": "100 ml",
   "genero": "Masculino",
-  "preco": 532.8,
-  "preco_de": 565.09,
+  "preco": 565.2,
+  "preco_de": 621.6,
   "estoque": 0,
   "familia": "Amadeirado Especiado",
   "acordes": [
@@ -363,8 +363,8 @@
   "conc": "Eau de Parfum",
   "vol": "100 ml",
   "genero": "Masculino",
-  "preco": 549.9,
-  "preco_de": 589.0,
+  "preco": 589.0,
+  "preco_de": 647.9,
   "estoque": 0,
   "familia": "Aromática Fougère",
   "acordes": [
@@ -452,8 +452,8 @@
   "conc": "Eau de Toilette",
   "vol": "100 ml",
   "genero": "Masculino",
-  "preco": 786.08,
-  "preco_de": 812.5,
+  "preco": 832.32,
+  "preco_de": 893.75,
   "estoque": 0,
   "familia": "Aromático fresco",
   "acordes": [
@@ -534,8 +534,8 @@
   "conc": "Eau de Parfum",
   "vol": "80 ml",
   "genero": "Feminino",
-  "preco": 616.5,
-  "preco_de": 649.0,
+  "preco": 661.5,
+  "preco_de": 713.9,
   "estoque": 0,
   "familia": "Floral Frutado",
   "acordes": [
@@ -599,7 +599,7 @@
   "vol": "80 ml",
   "genero": "Feminino",
   "preco": 656.0,
-  "preco_de": 729.0,
+  "preco_de": 801.9,
   "estoque": 0,
   "familia": "Floral branco e mel",
   "acordes": [
@@ -689,7 +689,7 @@
   "vol": "90 ml",
   "genero": "Feminino",
   "preco": 865.15,
-  "preco_de": 879.0,
+  "preco_de": 966.9,
   "estoque": 0,
   "familia": "Âmbar Fougère",
   "acordes": [
@@ -777,8 +777,8 @@
   "conc": "Eau de Parfum",
   "vol": "90 ml",
   "genero": "Feminino",
-  "preco": 872.79,
-  "preco_de": 919.0,
+  "preco": 922.31,
+  "preco_de": 1010.9,
   "estoque": 0,
   "familia": "Floral Ambarado",
   "acordes": [
@@ -862,7 +862,7 @@
   "vol": "100 ml",
   "genero": "Masculino",
   "preco": 646.8,
-  "preco_de": 649.0,
+  "preco_de": 713.9,
   "estoque": 0,
   "familia": "Aromático Aquático",
   "acordes": [
@@ -934,7 +934,7 @@
   "vol": "80 ml",
   "genero": "Feminino",
   "preco": 802.56,
-  "preco_de": 819.0,
+  "preco_de": 900.9,
   "estoque": 0,
   "familia": "Âmbar Floral Frutado",
   "acordes": [
@@ -1024,7 +1024,7 @@
   "vol": "100 ml",
   "genero": "Feminino",
   "preco": 808.38,
-  "preco_de": 829.0,
+  "preco_de": 911.9,
   "estoque": 0,
   "familia": "Chipre Floral",
   "acordes": [
@@ -1115,7 +1115,7 @@
   "vol": "100 ml",
   "genero": "Masculino",
   "preco": 557.49,
-  "preco_de": 569.0,
+  "preco_de": 625.9,
   "estoque": 0,
   "familia": "Oriental Fougère",
   "acordes": [
@@ -1203,8 +1203,8 @@
   "conc": "Eau de Parfum",
   "vol": "100 ml",
   "genero": "Masculino",
-  "preco": 588.0,
-  "preco_de": 629.0,
+  "preco": 655.2,
+  "preco_de": 691.9,
   "estoque": 0,
   "familia": "Âmbar Aromático",
   "acordes": [
@@ -1289,7 +1289,7 @@
   "vol": "100 ml",
   "genero": "Masculino",
   "preco": 1068.6,
-  "preco_de": 1099.0,
+  "preco_de": 1208.9,
   "estoque": 0,
   "familia": "Amadeirado Aromático",
   "acordes": [
@@ -1376,8 +1376,8 @@
   "conc": "Eau de Toilette",
   "vol": "100 ml",
   "genero": "Masculino",
-  "preco": 543.4,
-  "preco_de": 569.0,
+  "preco": 569.4,
+  "preco_de": 625.9,
   "estoque": 0,
   "familia": "Amadeirada Aromática",
   "acordes": [
@@ -1467,7 +1467,7 @@
   "vol": "100 ml",
   "genero": "Masculino",
   "preco": 578.67,
-  "preco_de": 599.0,
+  "preco_de": 658.9,
   "estoque": 0,
   "familia": "Âmbar Amadeirado",
   "acordes": [
@@ -1551,8 +1551,8 @@
   "conc": "Eau de Toilette",
   "vol": "100 ml",
   "genero": "Feminino",
-  "preco": 496.8,
-  "preco_de": 529.0,
+  "preco": 548.55,
+  "preco_de": 581.9,
   "estoque": 0,
   "familia": "Floral Frutado",
   "acordes": [
@@ -1628,7 +1628,7 @@
   "vol": "75 ml",
   "genero": "Feminino",
   "preco": 668.96,
-  "preco_de": 669.0,
+  "preco_de": 735.9,
   "estoque": 0,
   "familia": "Floral",
   "acordes": [
@@ -1716,7 +1716,7 @@
   "vol": "100 ml",
   "genero": "Masculino",
   "preco": 657.21,
-  "preco_de": 659.0,
+  "preco_de": 724.9,
   "estoque": 0,
   "familia": "Âmbar Amadeirado",
   "acordes": [
@@ -1793,8 +1793,8 @@
   "conc": "Eau de Toilette",
   "vol": "125 ml",
   "genero": "Masculino",
-  "preco": 619.86,
-  "preco_de": 649.0,
+  "preco": 656.8,
+  "preco_de": 713.9,
   "estoque": 0,
   "familia": "Amadeirado Aromático",
   "acordes": [
@@ -1876,8 +1876,8 @@
   "conc": "Eau de Parfum",
   "vol": "90 ml",
   "genero": "Feminino",
-  "preco": 590.17,
-  "preco_de": 629.0,
+  "preco": 644.81,
+  "preco_de": 691.9,
   "estoque": 0,
   "familia": "Oriental Floral",
   "acordes": [
@@ -1965,7 +1965,7 @@
   "vol": "80 ml",
   "genero": "Feminino",
   "preco": 713.91,
-  "preco_de": 729.0,
+  "preco_de": 801.9,
   "estoque": 0,
   "familia": "Oriental Floral",
   "acordes": [
@@ -2049,7 +2049,7 @@
   "vol": "100 ml",
   "genero": "Masculino",
   "preco": 879.1,
-  "preco_de": 889.0,
+  "preco_de": 977.9,
   "estoque": 0,
   "familia": "Amadeirado Floral",
   "acordes": [
@@ -2115,7 +2115,7 @@
   "vol": "80 ml",
   "genero": "Feminino",
   "preco": 936.32,
-  "preco_de": 949.0,
+  "preco_de": 1043.9,
   "estoque": 0,
   "familia": "Âmbar Baunilhado",
   "acordes": [
@@ -2191,7 +2191,7 @@
   "vol": "100 ml",
   "genero": "Masculino",
   "preco": 992.8,
-  "preco_de": 1019.0,
+  "preco_de": 1120.9,
   "estoque": 0,
   "familia": "Âmbar Fougère",
   "acordes": [
@@ -2279,7 +2279,7 @@
   "vol": "100 ml",
   "genero": "Feminino",
   "preco": 1072.8,
-  "preco_de": 1079.0,
+  "preco_de": 1186.9,
   "estoque": 0,
   "familia": "Floral Âmbar",
   "acordes": [
@@ -2366,8 +2366,8 @@
   "conc": "Eau de Parfum",
   "vol": "80 ml",
   "genero": "Feminino",
-  "preco": 769.86,
-  "preco_de": 819.0,
+  "preco": 819.0,
+  "preco_de": 900.9,
   "estoque": 0,
   "familia": "Floral Frutado Âmbar",
   "acordes": [
@@ -2432,8 +2432,8 @@
   "conc": "Eau de Parfum",
   "vol": "80 ml",
   "genero": "Feminino",
-  "preco": 792.0,
-  "preco_de": 829.0,
+  "preco": 830.5,
+  "preco_de": 911.9,
   "estoque": 0,
   "familia": "Âmbar Gourmand",
   "acordes": [
@@ -2515,8 +2515,8 @@
   "conc": "Eau de Parfum",
   "vol": "80 ml",
   "genero": "Feminino",
-  "preco": 593.45,
-  "preco_de": 619.0,
+  "preco": 622.5,
+  "preco_de": 680.9,
   "estoque": 0,
   "familia": "Âmbar Floral",
   "acordes": [
@@ -2606,7 +2606,7 @@
   "vol": "90 ml",
   "genero": "Feminino",
   "preco": 768.46,
-  "preco_de": 809.0,
+  "preco_de": 889.9,
   "estoque": 0,
   "familia": "Floral",
   "acordes": [
@@ -2665,7 +2665,7 @@
   "vol": "100 ml",
   "genero": "Feminino",
   "preco": 468.0,
-  "preco_de": 521.21,
+  "preco_de": 573.33,
   "estoque": 0,
   "familia": "Floral",
   "acordes": [
@@ -2754,7 +2754,7 @@
   "vol": "100 ml",
   "genero": "Feminino",
   "preco": 856.75,
-  "preco_de": 859.0,
+  "preco_de": 944.9,
   "estoque": 0,
   "familia": "Âmbar Baunilhado",
   "acordes": [
@@ -2841,8 +2841,8 @@
   "conc": "Eau de Parfum",
   "vol": "100 ml",
   "genero": "Masculino",
-  "preco": 642.4,
-  "preco_de": 679.0,
+  "preco": 708.4,
+  "preco_de": 746.9,
   "estoque": 0,
   "familia": "Amadeirado Aromático",
   "acordes": [
@@ -2930,8 +2930,8 @@
   "conc": "Parfum",
   "vol": "100 ml",
   "genero": "Masculino",
-  "preco": 598.2,
-  "preco_de": 639.0,
+  "preco": 654.79,
+  "preco_de": 702.9,
   "estoque": 0,
   "familia": "Amadeirado Aromático",
   "acordes": [
@@ -3019,8 +3019,8 @@
   "conc": "Eau de Toilette",
   "vol": "100 ml",
   "genero": "Feminino",
-  "preco": 597.28,
-  "preco_de": 639.0,
+  "preco": 680.35,
+  "preco_de": 702.9,
   "estoque": 0,
   "familia": "Amadeirado Floral Almiscarado",
   "acordes": [
@@ -3087,7 +3087,7 @@
   "vol": "100 ml",
   "genero": "Feminino",
   "preco": 581.93,
-  "preco_de": 619.0,
+  "preco_de": 680.9,
   "estoque": 0,
   "familia": "Floral",
   "acordes": [
@@ -3175,7 +3175,7 @@
   "vol": "100 ml",
   "genero": "Masculino",
   "preco": 548.5,
-  "preco_de": 589.0,
+  "preco_de": 647.9,
   "estoque": 0,
   "familia": "Aromático Aquático",
   "acordes": [
@@ -3263,7 +3263,7 @@
   "vol": "50 ml",
   "genero": "Feminino",
   "preco": 619.74,
-  "preco_de": 799.0,
+  "preco_de": 878.9,
   "estoque": 0,
   "familia": "Floral Frutado",
   "acordes": [
@@ -3333,7 +3333,7 @@
   "vol": "200 ml",
   "genero": "Masculino",
   "preco": 716.67,
-  "preco_de": 889.0,
+  "preco_de": 977.9,
   "estoque": 0,
   "familia": "Cítrico Aromático",
   "acordes": [
@@ -3388,7 +3388,7 @@
   "vol": "100 ml",
   "genero": "Feminino",
   "preco": 741.95,
-  "preco_de": 829.0,
+  "preco_de": 911.9,
   "estoque": 0,
   "familia": "Âmbar Floral Gourmand",
   "acordes": [
@@ -3476,7 +3476,7 @@
   "vol": "125 ml",
   "genero": "Masculino",
   "preco": 854.45,
-  "preco_de": 859.0,
+  "preco_de": 944.9,
   "estoque": 0,
   "familia": "Âmbar Especiado",
   "acordes": [
@@ -3564,7 +3564,7 @@
   "vol": "100 ml",
   "genero": "Feminino",
   "preco": 1059.66,
-  "preco_de": 1129.0,
+  "preco_de": 1241.9,
   "estoque": 0,
   "familia": "Floral Frutado Gourmand",
   "acordes": [
@@ -3619,7 +3619,7 @@
   "vol": "100 ml",
   "genero": "Feminino",
   "preco": 904.05,
-  "preco_de": 919.0,
+  "preco_de": 1010.9,
   "estoque": 0,
   "familia": "Floral Almiscarado",
   "acordes": [
@@ -3707,7 +3707,7 @@
   "vol": "100 ml",
   "genero": "Feminino",
   "preco": 733.46,
-  "preco_de": 829.0,
+  "preco_de": 911.9,
   "estoque": 0,
   "familia": "Floral Frutado",
   "acordes": [
@@ -3783,7 +3783,7 @@
   "vol": "100 ml",
   "genero": "Masculino",
   "preco": 547.72,
-  "preco_de": 619.0,
+  "preco_de": 680.9,
   "estoque": 0,
   "familia": "Aromático Amadeirado",
   "acordes": [
@@ -3847,7 +3847,7 @@
   "vol": "100 ml",
   "genero": "Masculino",
   "preco": 553.15,
-  "preco_de": 569.0,
+  "preco_de": 625.9,
   "estoque": 0,
   "familia": "Amadeirada especiada",
   "acordes": [
@@ -3936,7 +3936,7 @@
   "vol": "80 ml",
   "genero": "Feminino",
   "preco": 867.0,
-  "preco_de": 899.0,
+  "preco_de": 988.9,
   "estoque": 0,
   "familia": "Chipre Âmbar Floral",
   "acordes": [
@@ -4021,7 +4021,7 @@
   "vol": "80 ml",
   "genero": "Feminino",
   "preco": 833.75,
-  "preco_de": 859.0,
+  "preco_de": 944.9,
   "estoque": 0,
   "familia": "Âmbar Floral Especiado",
   "acordes": [
@@ -4086,8 +4086,8 @@
   "conc": "Eau de Parfum",
   "vol": "100 ml",
   "genero": "Masculino",
-  "preco": 665.53,
-  "preco_de": 709.0,
+  "preco": 713.7,
+  "preco_de": 779.9,
   "estoque": 0,
   "familia": "Âmbar Aromático Amadeirado",
   "acordes": [
@@ -4177,7 +4177,7 @@
   "vol": "90 ml",
   "genero": "Feminino",
   "preco": 782.6,
-  "preco_de": 789.0,
+  "preco_de": 867.9,
   "estoque": 0,
   "familia": "Oriental Floral",
   "acordes": [
@@ -4264,8 +4264,8 @@
   "conc": "Parfum",
   "vol": "90 ml",
   "genero": "Feminino",
-  "preco": 649.59,
-  "preco_de": 689.0,
+  "preco": 689.96,
+  "preco_de": 757.9,
   "estoque": 0,
   "familia": "Âmbar Floral",
   "acordes": [
@@ -4350,7 +4350,7 @@
   "vol": "90 ml",
   "genero": "Feminino",
   "preco": 732.15,
-  "preco_de": 749.0,
+  "preco_de": 823.9,
   "estoque": 0,
   "familia": "Floral Almiscarado",
   "acordes": [
@@ -4432,7 +4432,7 @@
   "vol": "100 ml",
   "genero": "Masculino",
   "preco": 539.09,
-  "preco_de": 579.0,
+  "preco_de": 636.9,
   "estoque": 0,
   "familia": "Aromático Fougère",
   "acordes": [
@@ -4520,7 +4520,7 @@
   "vol": "100 ml",
   "genero": "Feminino",
   "preco": 624.24,
-  "preco_de": 679.0,
+  "preco_de": 746.9,
   "estoque": 0,
   "familia": "Floral Frutado",
   "acordes": [
@@ -4597,7 +4597,7 @@
   "vol": "100 ml",
   "genero": "Feminino",
   "preco": 656.99,
-  "preco_de": 689.0,
+  "preco_de": 757.9,
   "estoque": 0,
   "familia": "Floral Frutado",
   "acordes": [
@@ -4685,7 +4685,7 @@
   "vol": "100 ml",
   "genero": "Masculino",
   "preco": 617.38,
-  "preco_de": 629.0,
+  "preco_de": 691.9,
   "estoque": 0,
   "familia": "Cítrico Aromático",
   "acordes": [
@@ -4740,8 +4740,8 @@
   "conc": "Eau de Toilette",
   "vol": "100 ml",
   "genero": "Masculino",
-  "preco": 455.85,
-  "preco_de": 479.04,
+  "preco": 488.84,
+  "preco_de": 526.94,
   "estoque": 1,
   "familia": "Âmbar Fougère",
   "acordes": [
@@ -4829,7 +4829,7 @@
   "vol": "100 ml",
   "genero": "Masculino",
   "preco": 312.65,
-  "preco_de": 328.0,
+  "preco_de": 360.8,
   "estoque": 2,
   "familia": "Aromático Frutado",
   "acordes": [
@@ -4915,7 +4915,7 @@
   "vol": "50 ml",
   "genero": "Masculino",
   "preco": 219.42,
-  "preco_de": 249.0,
+  "preco_de": 273.9,
   "estoque": 0,
   "familia": "Aromático Fougère",
   "acordes": [
@@ -5007,7 +5007,7 @@
   "genero": "Feminino",
   "composicao": "1 perfume EDP 50 ml + loção corporal 100 ml + gel de banho 100 ml",
   "preco": 358.49,
-  "preco_de": 367.0,
+  "preco_de": 403.7,
   "estoque": 2,
   "familia": "Floral",
   "acordes": [
@@ -5098,7 +5098,7 @@
   "genero": "Feminino",
   "composicao": "1 perfume EDP 100 ml + gel de banho 100 ml + loção corporal 100 ml",
   "preco": 648.2,
-  "preco_de": 713.0,
+  "preco_de": 784.3,
   "estoque": 1,
   "familia": "Floral",
   "acordes": [
@@ -5189,7 +5189,7 @@
   "genero": "Feminino",
   "composicao": "1 perfume EDP 100 ml + gel de banho + loção corporal + miniatura 5 ml",
   "preco": 644.82,
-  "preco_de": 658.0,
+  "preco_de": 723.8,
   "estoque": 1,
   "familia": "Floral Frutado",
   "acordes": [
@@ -5269,7 +5269,7 @@
   "genero": "Feminino",
   "composicao": "1 perfume EDP 100 ml + gel de banho 50 ml + loção corporal 50 ml",
   "preco": 773.25,
-  "preco_de": 775.0,
+  "preco_de": 852.5,
   "estoque": 1,
   "familia": "Âmbar Baunilhado",
   "acordes": [
@@ -5341,8 +5341,8 @@
   "vol": "",
   "genero": "Unissex",
   "composicao": "1 perfume EDT 100 ml + gel de banho 100 ml",
-  "preco": 300.9,
-  "preco_de": 318.0,
+  "preco": 327.45,
+  "preco_de": 349.8,
   "estoque": 1,
   "familia": "Cítrico Aromático",
   "acordes": [
