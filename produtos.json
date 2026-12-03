@@ -4916,7 +4916,7 @@
   "genero": "Masculino",
   "preco": 219.42,
   "preco_de": 249.0,
-  "estoque": 1,
+  "estoque": 0,
   "familia": "Aromático Fougère",
   "acordes": [
    "aromático",
@@ -5270,7 +5270,7 @@
   "composicao": "1 perfume EDP 100 ml + gel de banho 50 ml + loção corporal 50 ml",
   "preco": 773.25,
   "preco_de": 775.0,
-  "estoque": 2,
+  "estoque": 1,
   "familia": "Âmbar Baunilhado",
   "acordes": [
    "baunilha",
@@ -5423,5 +5423,21 @@
    "Harry Fremont"
   ]
  },
-  {"id": "teste-5", "marca": "Hera", "nome": "Produto de teste", "conc": "Teste de pagamento", "vol": "", "genero": "Teste", "preco": 5.0, "familia": "", "acordes": [], "topo": "", "coracao": "", "fundo": "", "destaque": false, "teste": true, "oculto": true}
+ {
+  "id": "teste-5",
+  "marca": "Hera",
+  "nome": "Produto de teste",
+  "conc": "Teste de pagamento",
+  "vol": "",
+  "genero": "Teste",
+  "preco": 5.0,
+  "familia": "",
+  "acordes": [],
+  "topo": "",
+  "coracao": "",
+  "fundo": "",
+  "destaque": false,
+  "teste": true,
+  "oculto": true
+ }
 ]
