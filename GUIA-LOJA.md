@@ -183,6 +183,11 @@ Como a comissão é calculada: **% do representante × valor dos perfumes já co
 
 Para tirar um perfume da venda online sem apagá-lo, coloque `"ativo": false` nele no `produtos.json`.
 
+Fotos pelo Painel (tarefa diária, depois dos preços): o documento `site/painel` traz o `fotoId` de cada produto.
+1. `python ferramentas/fotos-do-painel.py painel.json --listar` mostra as fotos a baixar (fotoId mudou ou produto sem foto no site).
+2. Baixe cada uma do artefato do Painel (`read_asset` com o fotoId) para uma pasta, com o nome `<fotoId>.jpg`.
+3. `python ferramentas/fotos-do-painel.py painel.json --pasta PASTA` recorta o fundo (precisa de `pip install "rembg[cpu]"`; sem ele, recorta só o fundo liso), enquadra em até 800x900 com 4 px de margem, salva em `assets/produtos/<id do site>.webp`, põe no mapa `FOTOS` do index.html e anota o fotoId em `ferramentas/fotos-painel.json`. Foto que falhar fica a antiga e aparece no resumo.
+
 Perfume que acabou: coloque `"esgotado": true` no `produtos.json` (ou marque `siteEsgotado` no Painel e rode `ferramentas/precos-do-painel.py`). Ele continua no site, no fim do catálogo, com a etiqueta "Esgotado" e o botão "Avise-me quando chegar" (WhatsApp); o servidor recusa a compra e tira do carrinho.
 
 ---
