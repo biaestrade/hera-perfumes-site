@@ -322,7 +322,7 @@ async function paginaComPrevia(env, url) {
   const resp = await env.ASSETS.fetch(new Request(url.origin + '/'));
   if (!resp.ok) return resp;
   const origem = (env.SITE_URL || url.origin).replace(/\/+$/, '');
-  let meta = { titulo: 'Hera Perfumes — Fragrâncias icônicas', desc: null, imagem: origem + '/assets/compartilhar/hera.jpg', url: origem + '/', alt: 'Hera Perfumes' };
+  let meta = { titulo: 'Hera Perfumes — Perfumaria de grife', desc: null, imagem: origem + '/assets/compartilhar/hera-grife.jpg', url: origem + '/', alt: 'Hera Perfumes' };
   let idProduto = null;
   const m = url.pathname.match(/^\/p\/([^/]+)/);
   if (m) {

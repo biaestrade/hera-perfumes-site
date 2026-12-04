@@ -26,7 +26,7 @@ def doc(p):
 .f{{font:500 18px Montserrat;color:#d8c6ca;letter-spacing:1px}}
 .r{{flex:1;display:flex;align-items:center;justify-content:center}}.r img{{max-width:520px;max-height:540px}}</style></head>
 <body><div class="c"><div class="l"><div class="m"><img src="{logo}"><div><b>HERA</b><small>PERFUMES</small></div></div>
-<div><div class="br">{p['marca']}</div><div class="n">{p['nome']}</div><div class="s">{sub}</div></div><div class="f">Original · Fragrâncias icônicas</div></div>
+<div><div class="br">{p['marca']}</div><div class="n">{p['nome']}</div><div class="s">{sub}</div></div><div class="f">Original · Perfumaria de grife</div></div>
 <div class="r">{f'<img src="{img}">' if img else ''}</div></div></body></html>'''
 
 async def main():
