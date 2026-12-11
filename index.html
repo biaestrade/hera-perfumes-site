@@ -1975,10 +1975,12 @@ function montaFiltroFamilias(){
 }
 var filtroGen = '', filtroMarca = '', filtroBusca = '';
 function semAcento(s){return s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();}
+// chave da marca para o filtro: ignora acentos, maiúsculas, espaços, pontuação e "&"/"and" (Dolce&Gabbana = Dolce & Gabbana = Dolce and Gabbana)
+function chaveMarca(m){return semAcento(m || '').replace(/&/g,' ').replace(/\band\b/g,' ').replace(/[^a-z0-9]/g,'');}
 function renderCatalogo(){
   var b = semAcento(filtroBusca.trim());
   var lista = PERFUMES.filter(function(p){
-    return (!filtroGen || (filtroGen === 'cofre' ? p.tipo === 'cofre' : p.genero === filtroGen)) && (!filtroMarca || p.marca === filtroMarca) &&
+    return (!filtroGen || (filtroGen === 'cofre' ? p.tipo === 'cofre' : p.genero === filtroGen)) && (!filtroMarca || chaveMarca(p.marca) === filtroMarca) &&
       (!filtroFam || (familiaDe(p) && familiaDe(p).id === filtroFam)) &&
       (!b || semAcento(p.marca + ' ' + p.nome).indexOf(b) >= 0);
   });
@@ -2001,9 +2003,17 @@ document.getElementById('btn-ver-mais').addEventListener('click', function(){
   if (prox) { var a = prox.querySelector('a'); if (a) a.focus({preventScroll:true}); }
 });
 var selMarca = document.getElementById('filtro-marca');
-function montaMarcas(){ PERFUMES.map(function(p){return p.marca;}).filter(function(m,i,a){return a.indexOf(m)===i;}).sort().forEach(function(m){
-  var o = document.createElement('option'); o.value = m; o.textContent = m; selMarca.appendChild(o);
-}); }
+function montaMarcas(){
+  // uma opção por marca normalizada; o texto é a grafia mais usada no catálogo
+  var grupos = {};
+  PERFUMES.forEach(function(p){ if (!p.marca) return; var k = chaveMarca(p.marca); var g = grupos[k] || (grupos[k] = {}); g[p.marca] = (g[p.marca] || 0) + 1; });
+  Object.keys(grupos).map(function(k){
+    var g = grupos[k]; var nome = Object.keys(g).sort(function(a,b){ return g[b] - g[a]; })[0];
+    return {k: k, nome: nome};
+  }).sort(function(a,b){ return a.nome.localeCompare(b.nome, 'pt-BR'); }).forEach(function(m){
+    var o = document.createElement('option'); o.value = m.k; o.textContent = m.nome; selMarca.appendChild(o);
+  });
+}
 selMarca.addEventListener('change', function(){ filtroMarca = selMarca.value; linhasCat = 5; renderCatalogo(); });
 document.getElementById('busca').addEventListener('input', function(e){ filtroBusca = e.target.value; linhasCat = 5; renderCatalogo(); });
 document.querySelectorAll('.segmento button').forEach(function(btn){

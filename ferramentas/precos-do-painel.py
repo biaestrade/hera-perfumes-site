@@ -2,10 +2,15 @@
 
 Uso:  python3 ferramentas/precos-do-painel.py painel.json
 painel.json = o documento "site/painel" do banco do Painel: {"mapa": {id: {preco, preco_de, estoque, siteEsgotado}}, "alertas": [{id, nome, motivos}]}
-preco = preço de venda (o Pricing do Painel manda sempre).
-preco_de = o "De" (valor base do Pricing); vazio ou menor/igual ao preço tira o "De" do perfume.
+O Pricing do Painel é a fonte da verdade (já tem dupla confirmação lá): este script aplica
+SEMPRE o preco e o preco_de que vierem no mapa, sem checar margem, variação, desconto ou De ≤ Por.
+preco = preço de venda.
+preco_de = o "De"; aplicado como veio. Vazio/ausente tira o "De" do perfume.
+  (o site só mostra o "De" riscado quando ele é maior que o preço em destaque.)
 siteEsgotado (true/false) vira o campo "esgotado" do produtos.json; sem o campo no Painel, fica como está.
-Só fica de fora (no preço) o perfume que estiver em "alertas": lá só vão os casos graves.
+Só fica de fora (no preço) o perfume com preco ausente, zero ou negativo, ou que esteja em "alertas"
+(o Painel agora só põe lá os produtos sem preço).
+Marca, nome e demais campos do produto nunca são alterados aqui.
 """
 import json, sys
 
@@ -14,7 +19,7 @@ def main(caminho):
     mapa = painel.get('mapa') or {}
     bloqueados = {a.get('id') for a in (painel.get('alertas') or [])}
     lista = json.load(open('produtos.json', encoding='utf-8'))
-    mudou = []
+    mudou, pulados = [], []
     for p in lista:
         chave = p.get('painel_id') or p.get('id')  # painel_id: quando o código no Painel é diferente do código no site
         v = mapa.get(chave)
@@ -28,23 +33,25 @@ def main(caminho):
             if antes_esg != bool(p.get('esgotado')):
                 mudou.append(f"{p['id']}: esgotado {'sim' if antes_esg else 'não'} → {'sim' if p.get('esgotado') else 'não'}")
         if chave in bloqueados or p['id'] in bloqueados:
+            pulados.append(f"{p['id']} (em alertas)")
             continue
-        preco = round(float(v.get('preco') or 0), 2)
+        try: preco = round(float(v.get('preco')), 2)
+        except (TypeError, ValueError): preco = 0  # preço ausente ou inválido
         if preco <= 0:
+            pulados.append(f"{p['id']} (sem preço no Painel)")
             continue
         de = v.get('preco_de')
         try: de = round(float(de), 2) if de not in (None, '') else None
         except (TypeError, ValueError): de = None
-        if de is not None and de <= preco: de = None
         antes = (p.get('preco'), p.get('preco_de'), p.get('estoque'))
         nome = f"{p.get('marca', '')} {p.get('nome', '')} {p.get('vol', '')}".strip()
         p['preco'] = preco
-        if de: p['preco_de'] = de
+        if de is not None: p['preco_de'] = de
         else: p.pop('preco_de', None)
         est = v.get('estoque')
         if isinstance(est, (int, float)) and est >= 0: p['estoque'] = int(est)
         if antes != (p.get('preco'), p.get('preco_de'), p.get('estoque')):
-            r = lambda x: f"R$ {x:.2f}".replace('.', ',') if x else '—'
+            r = lambda x: f"R$ {x:.2f}".replace('.', ',') if x is not None else '—'
             partes = []
             if antes[0] != p.get('preco'): partes.append(f"preço {r(antes[0])} → {r(p.get('preco'))}")
             if antes[1] != p.get('preco_de'): partes.append(f"De {r(antes[1])} → {r(p.get('preco_de'))}")
@@ -53,8 +60,11 @@ def main(caminho):
     if mudou:
         json.dump(lista, open('produtos.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
         open('produtos.json', 'a', encoding='utf-8').write('\n')
-    print(f"{len(mudou)} perfume(s) mudaram; {len(bloqueados)} com aviso ficaram de fora")
+    print(f"{len(mudou)} perfume(s) mudaram; {len(pulados)} ficaram sem preço novo (sem preço no Painel ou em alertas)")
+    for x in pulados: print('  pulado:', x)
     for m in mudou: print(' ', m)
 
 if __name__ == '__main__':
+    try: sys.stdout.reconfigure(encoding='utf-8')  # console do Windows não imprime "→"
+    except Exception: pass
     main(sys.argv[1])

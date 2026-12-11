@@ -183,6 +183,12 @@ Como a comissão é calculada: **% do representante × valor dos perfumes já co
 
 Para tirar um perfume da venda online sem apagá-lo, coloque `"ativo": false` nele no `produtos.json`.
 
+Preços pelo Painel (tarefa diária): o **Pricing do Painel é a fonte da verdade** e já tem dupla confirmação lá. Salve o documento `site/painel` como `painel.json` e rode `python ferramentas/precos-do-painel.py painel.json`.
+- O script aplica **sempre** o `preco` e o `preco_de` que vêm no `mapa`, do jeito que vieram. Ele não faz checagem própria de margem, de variação de preço, de desconto nem de "De" menor ou igual ao "Por".
+- `preco_de` vazio ou ausente tira o "De" do perfume. O site só mostra o "De" riscado (e a % de desconto) quando ele é maior que o preço em destaque.
+- Só fica sem preço novo o perfume com `preco` ausente, zero ou negativo, ou que esteja na lista `alertas` (que agora só traz produtos sem preço). Eles aparecem como "pulado" no resumo.
+- `estoque` e `siteEsgotado` também vêm do Painel. Marca, nome e os demais campos do `produtos.json` nunca são alterados pelo script.
+
 Fotos pelo Painel (tarefa diária, depois dos preços): o documento `site/painel` traz o `fotoId` de cada produto.
 1. `python ferramentas/fotos-do-painel.py painel.json --listar` mostra as fotos a baixar (fotoId mudou ou produto sem foto no site).
 2. Baixe cada uma do artefato do Painel (`read_asset` com o fotoId) para uma pasta, com o nome `<fotoId>.jpg`.
