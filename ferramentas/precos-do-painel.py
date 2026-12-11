@@ -7,7 +7,8 @@ SEMPRE o preco e o preco_de que vierem no mapa, sem checar margem, variação, d
 preco = preço de venda.
 preco_de = o "De"; aplicado como veio. Vazio/ausente tira o "De" do perfume.
   (o site só mostra o "De" riscado quando ele é maior que o preço em destaque.)
-siteEsgotado (true/false) vira o campo "esgotado" do produtos.json; sem o campo no Painel, fica como está.
+siteEsgotado (ou esgotado) true/false vira o campo "esgotado" do produtos.json; sem o campo no Painel, fica como está.
+  Esgotado é só quando vier true: estoque zero ou vazio NÃO marca esgotado (a Hera vende sob encomenda).
 Só fica de fora (no preço) o perfume com preco ausente, zero ou negativo, ou que esteja em "alertas"
 (o Painel agora só põe lá os produtos sem preço).
 Marca, nome e demais campos do produto nunca são alterados aqui.
@@ -26,9 +27,10 @@ def main(caminho):
         if not v:
             continue
         # esgotado: vale mesmo para perfume com aviso de preço
-        if isinstance(v.get('siteEsgotado'), bool):
+        esg = v.get('siteEsgotado', v.get('esgotado'))
+        if isinstance(esg, bool):
             antes_esg = bool(p.get('esgotado'))
-            if v['siteEsgotado']: p['esgotado'] = True
+            if esg: p['esgotado'] = True
             else: p.pop('esgotado', None)
             if antes_esg != bool(p.get('esgotado')):
                 mudou.append(f"{p['id']}: esgotado {'sim' if antes_esg else 'não'} → {'sim' if p.get('esgotado') else 'não'}")

@@ -1739,7 +1739,7 @@ function devolveResumo(){
 function api(caminho,dados){
   var h={'Content-Type':'application/json'}, s=sessaoConta(); if(s) h.Authorization='Bearer '+s;
   return fetch(API_LOJA+caminho,{method:dados===undefined?'GET':'POST',headers:h,body:dados===undefined?undefined:JSON.stringify(dados)})
-    .then(function(r){ return r.json().catch(function(){return {};}).then(function(j){ if(!r.ok){ var er=new Error(j.erro||'Não foi possível falar com a loja agora.'); if(j.esgotados) er.esgotados=j.esgotados; throw er; } return j; }); });
+    .then(function(r){ return r.json().catch(function(){return {};}).then(function(j){ if(!r.ok){ var er=new Error(j.erro||'Não foi possível falar com a loja agora.'); if(j.esgotados) er.esgotados=j.esgotados; if(j.precos_novos) er.precosNovos=j.precos_novos; throw er; } return j; }); });
 }
 function gaItens(){ return SEL.map(function(x){ var p=porId(x.id); return p?gaItem(p,x.q):null; }).filter(Boolean); }
 function pedidoAtual(){ return {itens:SEL.filter(function(s){return porId(s.id);}).map(function(s){return {id:s.id,quantidade:s.q};}), cupom:CUPOM, cep:CEP_FRETE, servico:SERVICO_FRETE||undefined}; }
@@ -1817,6 +1817,8 @@ function pagarAgora(metodo){
   document.getElementById('conf-pix').disabled=true; document.getElementById('conf-ok').disabled=true;
   b.textContent='Abrindo o Mercado Pago…'; m.textContent='';
   var dados=pedidoAtual(); dados.metodo=metodo;
+  // preço que a cliente está vendo (centavos): se mudou no Painel, o servidor não cobra sem avisar
+  dados.itens.forEach(function(i){ var p=porId(i.id); if(p && p.preco>0) i.preco_visto=Math.round(p.preco*100); });
   api('/api/pagar',dados).then(function(j){
     if(!j.url) throw new Error('Não foi possível abrir o pagamento.');
     try{ var gc=COTACAO&&!COTACAO.erro?(metodo==='pix'&&COTACAO.pix?COTACAO.pix.total:(COTACAO.cartao?COTACAO.cartao.total:COTACAO.total)):0; sessionStorage.setItem('hera_ga_pedido',JSON.stringify({pedido:j.pedido,valor:(gc||0)/100,itens:gaItens()})); }catch(e){}
@@ -1825,7 +1827,17 @@ function pagarAgora(metodo){
     if(/Entre na sua conta/.test(e.message)){ fechaConfirmacao(); guardaSessao(''); marcaConta(); pedeLoginParaComprar(); return; }
     if(/Complete seus dados/.test(e.message)){ fechaConfirmacao(); pedeDadosParaComprar(); return; }
     if(e.esgotados){ fechaConfirmacao(); tiraEsgotados(e.esgotados, e.message); return; }
+    if(e.precosNovos){ precoMudou(e.precosNovos, e.message); return; }
     m.textContent=e.message+' Se precisar, fale com a Hera pelo WhatsApp.'; });
+}
+// o preço mudou entre o carrinho e o pagamento: usa o preço novo (o do servidor), refaz o total e avisa a cliente
+function precoMudou(novos, msg){
+  novos.forEach(function(x){ var p=porId(x.id); if(p && x.depois>0) p.preco=x.depois/100; });
+  COTACAO=null; atualizaSel(); renderCatalogo(); montaDestaques(); if(/^#produto\//.test(location.hash)) rota();
+  cotarAgora().then(function(){
+    if(ULTIMO_PERFIL && COTACAO && !COTACAO.erro) abreConfirmacao(ULTIMO_PERFIL);
+    var m=document.getElementById('conf-msg'); m.textContent=msg;
+  });
 }
 document.addEventListener('click',function(e){
   var b=e.target.closest('[data-lista]'); if(b){ e.preventDefault(); e.stopPropagation(); alternaSel(b.dataset.lista); return; }
@@ -2250,16 +2262,50 @@ function mostrarPagamento(st){
 /* ---- carrega a lista oficial de produtos e monta o site ---- */
 window.addEventListener('hashchange', rota);
 gaAviso();
-fetch('produtos.json', {cache: 'no-cache'})
-  .then(function(r){ if (!r.ok) throw new Error(r.status); return r.json(); })
-  .then(function(lista){
+/* ---- preços em tempo real do Painel: /api/precos (guardado 60 s no servidor). Sem resposta: vale o produtos.json ---- */
+// Sobrepõe preco e preco_de (ignora preço zero, negativo ou ausente). Esgotado só quando vier true;
+// estoque zero ou vazio não é esgotado (a Hera vende sob encomenda) e a quantidade nunca aparece no site.
+var PRECOS_BASE = {}, PRECOS_EM = 0;
+function buscaPrecos(){
+  if (!API_LOJA) return Promise.resolve({});
+  var ctl = window.AbortController ? new AbortController() : null; if (ctl) setTimeout(function(){ ctl.abort(); }, 2500);
+  return fetch(API_LOJA + '/api/precos', ctl ? {signal: ctl.signal} : {})
+    .then(function(r){ return r.ok ? r.json() : {}; })
+    .then(function(j){ PRECOS_EM = Date.now(); return (j && j.precos) || {}; })
+    .catch(function(){ return {}; });
+}
+function aplicaPrecos(lista, precos){
+  lista.forEach(function(p){
+    var b = PRECOS_BASE[p.id] || (PRECOS_BASE[p.id] = {preco: p.preco, preco_de: p.preco_de, esgotado: p.esgotado === true});
+    var v = precos[p.id] || (p.painel_id && precos[p.painel_id]) || null;
+    var doPainel = !!(v && Number(v.preco) > 0);
+    var preco = doPainel ? Number(v.preco) : b.preco;
+    p.preco = preco > 0 && !p.teste ? Math.round((preco + FRETE_EMBUTIDO) * 100) / 100 : preco;
+    var de = doPainel ? (Number(v.preco_de) > 0 ? Number(v.preco_de) : null) : b.preco_de;
+    if (de != null) p.preco_de = de; else delete p.preco_de;
+    if (v && typeof v.esgotado === 'boolean' ? v.esgotado : b.esgotado) p.esgotado = true; else delete p.esgotado;
+  });
+  // esgotado vai para o fim da lista (não some); a ordem dos outros continua a mesma
+  return lista.filter(function(p){ return p.esgotado !== true; }).concat(lista.filter(function(p){ return p.esgotado === true; }));
+}
+// volta para a aba depois de mais de 1 minuto: confere os preços de novo
+document.addEventListener('visibilitychange', function(){
+  if (document.hidden || !PERFUMES.length || Date.now() - PRECOS_EM < 60000) return;
+  buscaPrecos().then(function(precos){
+    PERFUMES = aplicaPrecos(PERFUMES, precos);
+    if (SEL.some(function(s){ return eEsgotado(s.id); })) { SEL = SEL.filter(function(s){ return !eEsgotado(s.id); }); salvaSel(); avisoEsgotado(); guardaCarrinhoNaConta(); }
+    renderCatalogo(); montaDestaques(); atualizaSel(); if (/^#produto\//.test(location.hash)) rota(); cotar();
+  });
+});
+Promise.all([fetch('produtos.json', {cache: 'no-cache'})
+  .then(function(r){ if (!r.ok) throw new Error(r.status); return r.json(); }), buscaPrecos()])
+  .then(function(res){ var lista = res[0], precos = res[1];
     // produto de teste (oculto): só aparece com ?teste=1 no endereço, e sem frete embutido
     // lembra do modo de teste neste navegador (o login com Google ou pelo link do e-mail recarrega a página sem o ?teste=1)
     var verTeste = /[?&]teste=1/.test(location.search);
     try { if (verTeste) localStorage.setItem('hera-ver-teste', '1'); else if (/[?&]teste=0/.test(location.search)) localStorage.removeItem('hera-ver-teste'); else verTeste = localStorage.getItem('hera-ver-teste') === '1'; } catch (e) {}
-    PERFUMES = lista.filter(function(p){ return !p.oculto || verTeste; }).map(function(p){ if (p.preco > 0 && !p.teste) p.preco = Math.round((p.preco + FRETE_EMBUTIDO) * 100) / 100; return p; });
-    // esgotado vai para o fim da lista (não some); a ordem dos outros continua a mesma
-    PERFUMES = PERFUMES.filter(function(p){ return p.esgotado !== true; }).concat(PERFUMES.filter(function(p){ return p.esgotado === true; }));
+    // preço do Painel por cima do produtos.json (e o frete embutido somado, como antes)
+    PERFUMES = aplicaPrecos(lista.filter(function(p){ return !p.oculto || verTeste; }), precos);
     var tinhaEsg = SEL.some(function(s){ return eEsgotado(s.id); });
     if (tinhaEsg) { SEL = SEL.filter(function(s){ return !eEsgotado(s.id); }); salvaSel(); setTimeout(function(){ avisoEsgotado(); guardaCarrinhoNaConta(); }, 300); }
     montaDestaques(); montaMarcas(); montaFiltroFamilias(); renderCatalogo(); atualizaSel(); rota(); cotar();
@@ -2599,7 +2645,9 @@ function pedeDadosParaComprar(){
   abreLista(false);
   if(location.hash==='#minha-conta/dados') rota(); else location.hash='#minha-conta/dados';
 }
+var ULTIMO_PERFIL=null;
 function abreConfirmacao(p){
+  ULTIMO_PERFIL=p;
   // o frete vale para o endereço da conta: recalcula com esse CEP antes de mostrar o total
   if(COTACAO && COTACAO.frete_ativo && p.cep && (p.cep!==CEP_FRETE || !COTACAO.frete_calculado)){
     CEP_FRETE=p.cep; salvaSel(); COTACAO=null; atualizaSel();

@@ -12,6 +12,7 @@
  *   POST /api/login         entra com e-mail e senha
  *   POST /api/login-google  entra com a conta Google (botão "Continuar com Google")
  *   GET  /api/config        dados públicos que o site precisa (ID do Google)
+ *   GET  /api/precos        preços em tempo real do Painel (hera-precos.json na pasta "Hera › Site" do Drive), guardados 60 s
  *   GET  /api/perfil        dados da cliente (nome, CPF, WhatsApp, endereço)
  *   POST /api/perfil        salva os dados da cliente
  *   POST /api/senha         cria ou troca a senha (cliente já conectada)
@@ -137,6 +138,11 @@ export default {
         case 'POST /api/login-google':
           if (!cors) return json({ erro: 'Origem não permitida.' }, 403);
           return json(await loginGoogle(request, env, ctx), 200, cors);
+        case 'GET /api/precos': {
+          // público e só leitura: {atualizado_em, precos: {id: {preco, preco_de, esgotado}}}. Erro: precos vazio (o site usa o produtos.json)
+          const d = await precosPainel(env).catch(() => ({ atualizado_em: null, precos: {} }));
+          return json({ atualizado_em: d.atualizado_em, precos: d.precos }, 200, { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=60' });
+        }
         case 'GET /api/config':
           return json({ google_client_id: env.GOOGLE_CLIENT_ID || '' }, 200, { ...(cors || {}), 'Cache-Control': 'public, max-age=300' });
         case 'GET /api/perfil':
@@ -203,7 +209,7 @@ export default {
           return json({ erro: 'Rota não encontrada.' }, 404, cors || {});
       }
     } catch (e) {
-      if (e instanceof ErroCliente) return json(e.esgotados ? { erro: e.message, esgotados: e.esgotados } : { erro: e.message }, 400, cors || {});
+      if (e instanceof ErroCliente) return json({ erro: e.message, ...(e.esgotados ? { esgotados: e.esgotados } : {}), ...(e.precosNovos ? { precos_novos: e.precosNovos } : {}) }, 400, cors || {});
       console.error('erro inesperado', e && e.stack || e);
       return json({ erro: 'Não foi possível concluir agora. Tente de novo em instantes.' }, 500, cors || {});
     }
@@ -314,7 +320,7 @@ async function cotarFrete(env, cep, linhas, produtos, totalProdutos) {
 
 /* ---------------------------------------------------------------- produtos */
 
-let cacheProdutos = null; // { quando, mapa }
+let cacheProdutos = null; // { quando, lista, painel, mapa }
 
 /* ------------------------------------------- prévia do link (WhatsApp etc.) */
 // "/" mostra a capa da Hera; "/p/<id>" mostra a foto e o nome do perfume e abre a página dele no site
@@ -333,6 +339,8 @@ async function paginaComPrevia(env, url) {
       if (r.ok) p = (await r.json()).find(x => x.id === idProduto) || null;
     } catch (e) {}
     if (!p) return Response.redirect(url.origin + '/#catalogo', 302);
+    const vp = doPainel((await precosPainel(env).catch(() => ({ precos: {} }))).precos, p); // preço do Painel, se houver
+    if (vp && vp.preco > 0) p = { ...p, preco: vp.preco, preco_de: vp.preco_de };
     const preco = n => 'R$ ' + Number(n).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
     const tipo = p.tipo === 'cofre' ? 'Kit para presente' : [p.conc, p.vol].filter(Boolean).join(' ');
     const por = Number(p.preco) + (Number(env.FRETE_EMBUTIDO) || 0); // mesmo preço que o site mostra
@@ -364,21 +372,84 @@ async function paginaComPrevia(env, url) {
   return new Response(out.body, { status: 200, headers: h });
 }
 
-async function produtosOficiais(env) {
-  if (cacheProdutos && Date.now() - cacheProdutos.quando < 60_000) return cacheProdutos.mapa;
-  let resp;
-  if (env.PRODUTOS_URL) {
-    resp = await fetch(env.PRODUTOS_URL, { cf: { cacheTtl: 60 } });
-  } else if (env.ASSETS) {
-    resp = await env.ASSETS.fetch(new Request('https://assets.local/produtos.json'));
-  } else {
-    throw new Error('Defina PRODUTOS_URL no wrangler.toml');
+/* ---------------- Preços em tempo real do Painel (hera-precos.json no Drive) ---------------- */
+// O Painel grava hera-precos.json na pasta "Hera › Site" do Drive (Bia ou Fernando). O Apps Script (aba "precos")
+// acha o arquivo mais recente com esse nome dentro da pasta e devolve {atualizado_em, precos}.
+// Fica guardado 60 s (na memória e no cache do Cloudflare). Com erro: precos vazio, e vale o produtos.json.
+// A quantidade em estoque nunca sai daqui (o site não mostra).
+let cachePrecos = null; // { quando, ok, dados }
+const CHAVE_CACHE_PRECOS = 'https://hera-loja.cache/api/precos-painel';
+async function precosPainel(env) {
+  if (cachePrecos && Date.now() - cachePrecos.quando < (cachePrecos.ok ? 60_000 : 15_000)) return cachePrecos.dados;
+  const cache = typeof caches !== 'undefined' ? caches.default : null;
+  if (cache) {
+    const guardado = await cache.match(CHAVE_CACHE_PRECOS).catch(() => null);
+    if (guardado) {
+      const dados = await guardado.json().catch(() => null);
+      if (dados && dados.precos) { cachePrecos = { quando: Date.now(), ok: true, dados }; return dados; }
+    }
   }
-  if (!resp.ok) throw new Error(`não consegui ler produtos.json (${resp.status})`);
-  const lista = await resp.json();
+  let dados = { atualizado_em: null, precos: {} }, ok = false;
+  if (env.PLANILHA_URL && env.PLANILHA_SEGREDO) {
+    try {
+      const r = await fetch(env.PLANILHA_URL, {
+        method: 'POST', redirect: 'follow', signal: AbortSignal.timeout(8000),
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ segredo: env.PLANILHA_SEGREDO, aba: 'precos' }),
+      });
+      const j = JSON.parse(await r.text());
+      if (j && j.ok === true && j.precos && typeof j.precos === 'object') {
+        dados = { atualizado_em: j.atualizado_em || null, precos: limpaPrecosPainel(j.precos) };
+        ok = true;
+      } else console.error('preços do painel: ' + String(j && j.erro || 'resposta sem preços').slice(0, 160));
+    } catch (e) { console.error('preços do painel: Drive sem resposta', e && e.message); }
+  }
+  cachePrecos = { quando: Date.now(), ok, dados };
+  if (ok && cache) {
+    await cache.put(CHAVE_CACHE_PRECOS, new Response(JSON.stringify(dados), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=60' } })).catch(() => {});
+  }
+  return dados;
+}
+// só o que o site usa: preço (ignora zero, negativo ou ausente), "De" e esgotado (só true/false)
+function limpaPrecosPainel(bruto) {
+  const out = {};
+  for (const [id, v] of Object.entries(bruto || {}).slice(0, 3000)) {
+    if (!id || !v || typeof v !== 'object') continue;
+    const item = {};
+    const preco = Number(v.preco), de = Number(v.preco_de);
+    if (v.preco !== null && v.preco !== '' && Number.isFinite(preco) && preco > 0) {
+      item.preco = Math.round(preco * 100) / 100;
+      item.preco_de = v.preco_de !== null && v.preco_de !== '' && Number.isFinite(de) && de > 0 ? Math.round(de * 100) / 100 : null;
+    }
+    if (typeof v.esgotado === 'boolean') item.esgotado = v.esgotado;
+    if (Object.keys(item).length) out[String(id).slice(0, 100)] = item;
+  }
+  return out;
+}
+// o preço do Painel de um produto do produtos.json (pelo id do site ou pelo painel_id)
+function doPainel(precos, p) { return (precos && (precos[p.id] || (p.painel_id && precos[p.painel_id]))) || null; }
+
+async function produtosOficiais(env) {
+  // preço oficial = o do Painel (hera-precos.json, guardado 60 s); reserva: o do produtos.json
+  const painel = (await precosPainel(env).catch(() => null)) || { precos: {} };
+  if (cacheProdutos && Date.now() - cacheProdutos.quando < 60_000 && cacheProdutos.painel === painel) return cacheProdutos.mapa;
+  let lista = cacheProdutos && Date.now() - cacheProdutos.quando < 60_000 ? cacheProdutos.lista : null;
+  if (!lista) {
+    let resp;
+    if (env.PRODUTOS_URL) {
+      resp = await fetch(env.PRODUTOS_URL, { cf: { cacheTtl: 60 } });
+    } else if (env.ASSETS) {
+      resp = await env.ASSETS.fetch(new Request('https://assets.local/produtos.json'));
+    } else {
+      throw new Error('Defina PRODUTOS_URL no wrangler.toml');
+    }
+    if (!resp.ok) throw new Error(`não consegui ler produtos.json (${resp.status})`);
+    lista = await resp.json();
+  }
   const mapa = new Map();
   for (const p of lista) {
-    const base = Math.round(Number(p.preco) * 100);
+    const v = doPainel(painel.precos, p);
+    const base = Math.round(Number(v && v.preco > 0 ? v.preco : p.preco) * 100);
     if (!p.id || !Number.isInteger(base) || base <= 0) continue;
     // metade do frete por conta da Hera: FRETE_EMBUTIDO (reais) vai somado ao preço de cada perfume (o site mostra o mesmo)
     // produto de teste ("teste": true no produtos.json): preço exato, sem frete embutido
@@ -388,7 +459,8 @@ async function produtosOficiais(env) {
       titulo: [p.marca, p.nome, p.conc, p.vol].filter(Boolean).join(' '),
       precoCentavos: preco,
       ativo: p.ativo !== false,
-      esgotado: p.esgotado === true,
+      // esgotado só quando vier true (Painel; sem o campo lá, o produtos.json). Estoque zero ou vazio NÃO é esgotado: a Hera vende sob encomenda
+      esgotado: v && typeof v.esgotado === 'boolean' ? v.esgotado : p.esgotado === true,
       estoque: Number.isInteger(p.estoque) ? p.estoque : null, // controle de estoque: preparado, ainda não usado
       ml: parseInt(String(p.vol || ''), 10) || null, // para escolher a caixa do frete
       tipo: p.tipo || '',
@@ -396,7 +468,7 @@ async function produtosOficiais(env) {
       teste: !!p.teste,
     });
   }
-  cacheProdutos = { quando: Date.now(), mapa };
+  cacheProdutos = { quando: cacheProdutos && cacheProdutos.lista === lista ? cacheProdutos.quando : Date.now(), lista, painel, mapa };
   return mapa;
 }
 
@@ -605,6 +677,19 @@ async function pagar(request, env) {
   const c = await calcular(env, corpo, perfil.cep);
   if (c.freteAtivo && !c.freteEscolhido) throw new ErroCliente('Não conseguimos calcular o frete para o CEP da sua conta. Confira o CEP em Minha conta ou fale com a Hera pelo WhatsApp.');
   if (corpo.cupom && !c.cupom) throw new ErroCliente('Esse código promocional não é válido. Corrija ou apague o código.');
+  // O valor cobrado é sempre o calculado aqui (preços do Painel; reserva: produtos.json), nunca o do navegador.
+  // Se o preço que a cliente viu no carrinho (preco_visto, em centavos) mudou, não abre o pagamento: devolve os
+  // preços novos, o site atualiza o carrinho e avisa; no próximo clique ela paga o preço novo.
+  const vistos = new Map((Array.isArray(corpo.itens) ? corpo.itens : []).map(i => [String(i && i.id || '').slice(0, 100), Number(i && i.preco_visto)]));
+  const mudaram = c.linhas.filter(l => { const v = vistos.get(l.id); return Number.isInteger(v) && v > 0 && v !== l.precoCentavos; });
+  if (mudaram.length) {
+    const brl = x => 'R$ ' + (x / 100).toFixed(2).replace('.', ',');
+    const e = new ErroCliente((mudaram.length > 1 ? 'Alguns preços mudaram' : 'O preço mudou') + ' desde que você abriu o carrinho: ' +
+      mudaram.map(l => `${l.titulo}, de ${brl(vistos.get(l.id))} para ${brl(l.precoCentavos)}`).join('; ') +
+      '. Já atualizamos o seu carrinho. Confira o novo total e toque em pagar de novo.');
+    e.precosNovos = mudaram.map(l => ({ id: l.id, antes: vistos.get(l.id), depois: l.precoCentavos }));
+    throw e;
+  }
 
   const pedidoId = 'HERA-' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + crypto.randomUUID().slice(0, 8).toUpperCase();
   const agora = new Date().toISOString();

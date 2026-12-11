@@ -183,18 +183,37 @@ Como a comissão é calculada: **% do representante × valor dos perfumes já co
 
 Para tirar um perfume da venda online sem apagá-lo, coloque `"ativo": false` nele no `produtos.json`.
 
-Preços pelo Painel (tarefa diária): o **Pricing do Painel é a fonte da verdade** e já tem dupla confirmação lá. Salve o documento `site/painel` como `painel.json` e rode `python ferramentas/precos-do-painel.py painel.json`.
+### Preços e cupons em tempo real (pelo Drive)
+
+O **Pricing do Painel é a fonte da verdade** e já tem dupla confirmação lá. A cada mudança, o Painel (da Bia ou do Fernando) recria dois arquivos na pasta do Drive **"Hera › Site"** (id `1F3F2ULAdSKq5_hACuqpQ9RKV_GmWvvf3`, da conta da Bia, compartilhada com o Fernando):
+- `hera-precos.json` = `{"atualizado_em": "...", "precos": {"<id do produto>": {"preco": 664.49, "preco_de": 977.9, "estoque": 3 ou null, "esgotado": true/false}}}`
+- `hera-cupons.json` = o mesmo formato de antes, só mudou de lugar.
+
+Como o site usa esses arquivos:
+1. O servidor (Worker) pergunta ao Apps Script (`docs/planilha-apps-script.gs`), que procura os arquivos **pelo nome, dentro dessa pasta**, fora da lixeira. Se houver mais de um com o mesmo nome, vale o **modificado por último**. Os cupons têm reserva: se não houver nada na pasta, o Apps Script lê o `hera-cupons.json` do jeito antigo.
+2. O endereço `https://hera-loja.hera-loja.workers.dev/api/precos` devolve `{atualizado_em, precos: {id: {preco, preco_de, esgotado}}}`, guardado por 60 segundos. A quantidade em estoque não sai daí. Com erro (Drive fora do ar ou arquivo ilegível), devolve `precos` vazio e tudo segue com o `produtos.json`.
+3. O site (catálogo, página do produto e carrinho) busca `/api/precos` e põe o `preco` e o `preco_de` do Painel por cima do `produtos.json`. Preço zero, negativo ou ausente é ignorado. O frete embutido continua sendo somado, como antes.
+4. **Esgotado** só quando `esgotado` vier `true`. Estoque zero ou vazio **não** é esgotado, porque a Hera vende sob encomenda. O site nunca mostra a quantidade em estoque.
+5. **Pagamento:** o valor cobrado no Mercado Pago é calculado no servidor com os preços de `/api/precos` (reserva: `produtos.json`), nunca com o preço que vem do navegador. Se o preço mudou entre o carrinho e o pagamento, o pagamento não abre: o site atualiza o carrinho com o preço novo e avisa a cliente ("O preço mudou... toque em pagar de novo"). No clique seguinte, ela paga o preço novo.
+
+Quando o `docs/planilha-apps-script.gs` muda, é preciso colar a versão nova no Apps Script (mantendo a linha do `SEGREDO`) e publicar em **Implantar > Gerenciar implantações > lápis > Versão: Nova versão > Implantar**. O endereço continua o mesmo.
+
+Para testar: abra `https://hera-loja.hera-loja.workers.dev/api/precos` no navegador. Com o arquivo na pasta, aparecem os preços; sem ele, aparece `"precos":{}`.
+
+### Tarefa diária (reserva das 5h47)
+
+Ela grava no `produtos.json` os mesmos preços, para que o site continue certo mesmo se o Drive sair do ar. Salve o documento `site/painel` como `painel.json` e rode `python ferramentas/precos-do-painel.py painel.json`.
 - O script aplica **sempre** o `preco` e o `preco_de` que vêm no `mapa`, do jeito que vieram. Ele não faz checagem própria de margem, de variação de preço, de desconto nem de "De" menor ou igual ao "Por".
 - `preco_de` vazio ou ausente tira o "De" do perfume. O site só mostra o "De" riscado (e a % de desconto) quando ele é maior que o preço em destaque.
 - Só fica sem preço novo o perfume com `preco` ausente, zero ou negativo, ou que esteja na lista `alertas` (que agora só traz produtos sem preço). Eles aparecem como "pulado" no resumo.
-- `estoque` e `siteEsgotado` também vêm do Painel. Marca, nome e os demais campos do `produtos.json` nunca são alterados pelo script.
+- `estoque` e `siteEsgotado` (ou `esgotado`) também vêm do Painel. Esgotado segue a mesma regra do item 4 acima: só com `true`. Marca, nome e os demais campos do `produtos.json` nunca são alterados pelo script.
 
 Fotos pelo Painel (tarefa diária, depois dos preços): o documento `site/painel` traz o `fotoId` de cada produto.
 1. `python ferramentas/fotos-do-painel.py painel.json --listar` mostra as fotos a baixar (fotoId mudou ou produto sem foto no site).
 2. Baixe cada uma do artefato do Painel (`read_asset` com o fotoId) para uma pasta, com o nome `<fotoId>.jpg`.
 3. `python ferramentas/fotos-do-painel.py painel.json --pasta PASTA` recorta o fundo (precisa de `pip install "rembg[cpu]"`; sem ele, recorta só o fundo liso), enquadra em até 800x900 com 4 px de margem, salva em `assets/produtos/<id do site>.webp`, põe no mapa `FOTOS` do index.html e anota o fotoId em `ferramentas/fotos-painel.json`. Foto que falhar fica a antiga e aparece no resumo.
 
-Perfume que acabou: coloque `"esgotado": true` no `produtos.json` (ou marque `siteEsgotado` no Painel e rode `ferramentas/precos-do-painel.py`). Ele continua no site, no fim do catálogo, com a etiqueta "Esgotado" e o botão "Avise-me quando chegar" (WhatsApp); o servidor recusa a compra e tira do carrinho.
+Perfume que acabou: marque esgotado no Painel (vale no site em até 1 minuto, pelo `hera-precos.json`) ou coloque `"esgotado": true` no `produtos.json`. Estoque zero não é esgotado (venda sob encomenda). Ele continua no site, no fim do catálogo, com a etiqueta "Esgotado" e o botão "Avise-me quando chegar" (WhatsApp); o servidor recusa a compra e tira do carrinho.
 
 ---
 

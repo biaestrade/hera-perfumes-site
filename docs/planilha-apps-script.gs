@@ -9,6 +9,10 @@
  * 3. Salve. Clique em Implantar > Nova implantação > tipo "App da Web".
  *    Executar como: Eu. Quem pode acessar: Qualquer pessoa. Implantar e autorizar.
  * 4. Copie o "URL do app da Web" e cole no Cloudflare como segredo PLANILHA_URL.
+ *
+ * Para ATUALIZAR (quando este arquivo mudar no repositório): cole o arquivo novo por cima (mantendo o SEGREDO),
+ * salve e vá em Implantar > Gerenciar implantações > lápis (editar) > Versão: "Nova versão" > Implantar.
+ * Assim o URL continua o mesmo e não precisa mexer no Cloudflare.
  */
 const SEGREDO = 'COLE_AQUI_O_SEGREDO';
 // id da planilha (o trecho do endereço entre /d/ e /edit); assim o script funciona também fora da planilha
@@ -23,6 +27,7 @@ function doPost(e) {
   if (d.aba === 'painel') { const ok = gravaDadosPainel(d.dados); return saida({ ok: ok, cupons: lerCuponsPainel(), representantes: lerRepresentantesPainel() }); }
   if (d.aba === 'sincronizar') return saida({ ok: true, pedido_em: lerPedidoSincronia() });
   if (d.aba === 'cupons') { const c = lerCuponsPainel(); return saida({ ok: !!c, cupons: c, representantes: lerRepresentantesPainel() }); }
+  if (d.aba === 'precos') return saida(lerPrecosPainel());
 
   const clientes = d.aba === 'clientes';
   const aba = SpreadsheetApp.openById(PLANILHA_ID).getSheetByName(clientes ? 'Clientes' : 'Newsletter');
@@ -87,14 +92,49 @@ function arquivosDoPainel(nome) {
   if (!lista.length) junta(DriveApp.getFilesByName(nome));
   return lista;
 }
+// Pasta "Hera › Site" (compartilhada entre a Bia e o Fernando): o Painel grava aqui hera-precos.json e hera-cupons.json.
+// Os arquivos são recriados a cada mudança (o id muda) e, por alguns instantes, pode haver dois com o mesmo nome:
+// vale sempre o MAIS RECENTE (maior data de modificação no Drive), fora da lixeira.
+const PASTA_SITE_ID = '1F3F2ULAdSKq5_hACuqpQ9RKV_GmWvvf3';
+function maisRecenteNaPasta(nome) {
+  let melhor = null;
+  const it = DriveApp.getFolderById(PASTA_SITE_ID).getFilesByName(nome);
+  while (it.hasNext()) {
+    const f = it.next();
+    if (f.isTrashed()) continue;
+    if (!melhor || f.getLastUpdated().getTime() > melhor.getLastUpdated().getTime()) melhor = f;
+  }
+  return melhor;
+}
+
+// Arquivo hera-precos.json: {"atualizado_em": ISO, "precos": {"<id>": {preco, preco_de, estoque, esgotado}}}.
+// O site pergunta (aba "precos", guardado 60 s no servidor). Sem arquivo ou sem leitura: ok false (o site usa o produtos.json).
+const PRECOS_ARQUIVO = 'hera-precos.json';
+function lerPrecosPainel() {
+  try {
+    const f = maisRecenteNaPasta(PRECOS_ARQUIVO);
+    if (!f) return { ok: false, erro: 'arquivo não encontrado na pasta' };
+    const j = lerJson(f);
+    if (!j || !j.precos || typeof j.precos !== 'object') return { ok: false, erro: 'arquivo ilegível' };
+    return { ok: true, atualizado_em: j.atualizado_em || null, precos: j.precos,
+      arquivo: { id: f.getId(), modificado_em: f.getLastUpdated().toISOString() } };
+  } catch (err) { return { ok: false, erro: 'sem acesso à pasta: ' + String(err && err.message || err).slice(0, 120) }; }
+}
+
 function lerJson(f) { try { return JSON.parse(f.getBlob().getDataAsString('UTF-8')); } catch (err) { return null; } }
 function quando(v) { const t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t; }
 
 // Arquivo hera-cupons.json (o Painel grava; o site lê de 30 em 30 minutos, ou logo depois de "Ativar no site agora").
-// Com mais de um arquivo, vale o de "atualizado_em" mais recente (empate ou sem a data: o modificado por último no Drive).
+// 1º procura na pasta "Hera › Site" e usa o modificado por último. Reserva (nada na pasta): a leitura antiga,
+// na pasta do hera-site-dados.json ou no Drive todo, onde vale o de "atualizado_em" mais recente.
 // Se não achar ou não conseguir ler, devolve null (o site então não mexe em nenhum cupom).
 const CUPONS_ARQUIVO = 'hera-cupons.json';
 function lerCuponsPainel() {
+  try {
+    const f = maisRecenteNaPasta(CUPONS_ARQUIVO);
+    const j = f ? lerJson(f) : null;
+    if (j && Array.isArray(j.cupons)) return j.cupons;
+  } catch (err) { /* sem acesso à pasta: segue para a leitura antiga */ }
   try {
     let melhor = null;
     arquivosDoPainel(CUPONS_ARQUIVO).forEach(function (f) {
