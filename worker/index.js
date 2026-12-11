@@ -140,7 +140,7 @@ export default {
           return json(await loginGoogle(request, env, ctx), 200, cors);
         case 'GET /api/precos': {
           // público e só leitura: {atualizado_em, precos: {id: {preco, preco_de, esgotado}}}. Erro: precos vazio (o site usa o produtos.json)
-          const d = await precosPainel(env).catch(() => ({ atualizado_em: null, precos: {} }));
+          const d = await precosPainel(env, ctx).catch(() => ({ atualizado_em: null, precos: {} }));
           return json({ atualizado_em: d.atualizado_em, precos: d.precos }, 200, { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=60' });
         }
         case 'GET /api/config':
@@ -379,16 +379,28 @@ async function paginaComPrevia(env, url) {
 // A quantidade em estoque nunca sai daqui (o site não mostra).
 let cachePrecos = null; // { quando, ok, dados }
 const CHAVE_CACHE_PRECOS = 'https://hera-loja.cache/api/precos-painel';
-async function precosPainel(env) {
-  if (cachePrecos && Date.now() - cachePrecos.quando < (cachePrecos.ok ? 60_000 : 15_000)) return cachePrecos.dados;
+// ctx (só no /api/precos, que é o que o site mostra): passou de 60 s, responde na hora com a última cópia boa
+// e atualiza pelo Drive por trás. Sem ctx (cotação e pagamento): passou de 60 s, espera o Drive (preço sempre fresco).
+async function precosPainel(env, ctx) {
+  const agora = Date.now(), validade = r => (r.ok ? 60_000 : 15_000);
+  if (cachePrecos && agora - cachePrecos.quando < validade(cachePrecos)) return cachePrecos.dados;
   const cache = typeof caches !== 'undefined' ? caches.default : null;
+  let guardado = null;
   if (cache) {
-    const guardado = await cache.match(CHAVE_CACHE_PRECOS).catch(() => null);
-    if (guardado) {
-      const dados = await guardado.json().catch(() => null);
-      if (dados && dados.precos) { cachePrecos = { quando: Date.now(), ok: true, dados }; return dados; }
+    const g = await cache.match(CHAVE_CACHE_PRECOS).catch(() => null);
+    guardado = g ? await g.json().catch(() => null) : null;
+  }
+  if (guardado && guardado.dados && guardado.dados.precos) {
+    if (agora - guardado.quando < validade(guardado)) { cachePrecos = guardado; return guardado.dados; }
+    if (ctx && guardado.ok) {
+      cachePrecos = { ...guardado, quando: agora - 45_000 }; // não pede de novo nos próximos 15 s
+      ctx.waitUntil(buscarPrecosDrive(env, cache).catch(() => {}));
+      return guardado.dados;
     }
   }
+  return (await buscarPrecosDrive(env, cache)).dados;
+}
+async function buscarPrecosDrive(env, cache) {
   let dados = { atualizado_em: null, precos: {} }, ok = false;
   if (env.PLANILHA_URL && env.PLANILHA_SEGREDO) {
     try {
@@ -404,11 +416,11 @@ async function precosPainel(env) {
       } else console.error('preços do painel: ' + String(j && j.erro || 'resposta sem preços').slice(0, 160));
     } catch (e) { console.error('preços do painel: Drive sem resposta', e && e.message); }
   }
-  cachePrecos = { quando: Date.now(), ok, dados };
-  if (ok && cache) {
-    await cache.put(CHAVE_CACHE_PRECOS, new Response(JSON.stringify(dados), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=60' } })).catch(() => {});
-  }
-  return dados;
+  // erro também fica guardado (15 s), para as visitas não esperarem o Drive uma a uma; o vazio faz o site usar o produtos.json
+  const reg = { quando: Date.now(), ok, dados };
+  cachePrecos = reg;
+  if (cache) await cache.put(CHAVE_CACHE_PRECOS, new Response(JSON.stringify(reg), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=900' } })).catch(() => {});
+  return reg;
 }
 // só o que o site usa: preço (ignora zero, negativo ou ausente), "De" e esgotado (só true/false)
 function limpaPrecosPainel(bruto) {

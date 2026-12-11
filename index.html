@@ -2268,7 +2268,7 @@ gaAviso();
 var PRECOS_BASE = {}, PRECOS_EM = 0;
 function buscaPrecos(){
   if (!API_LOJA) return Promise.resolve({});
-  var ctl = window.AbortController ? new AbortController() : null; if (ctl) setTimeout(function(){ ctl.abort(); }, 2500);
+  var ctl = window.AbortController ? new AbortController() : null; if (ctl) setTimeout(function(){ ctl.abort(); }, 3500);
   return fetch(API_LOJA + '/api/precos', ctl ? {signal: ctl.signal} : {})
     .then(function(r){ return r.ok ? r.json() : {}; })
     .then(function(j){ PRECOS_EM = Date.now(); return (j && j.precos) || {}; })
