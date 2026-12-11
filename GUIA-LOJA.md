@@ -215,6 +215,21 @@ Fotos pelo Painel (tarefa diária, depois dos preços): o documento `site/painel
 
 Perfume que acabou: marque esgotado no Painel (vale no site em até 1 minuto, pelo `hera-precos.json`) ou coloque `"esgotado": true` no `produtos.json`. Estoque zero não é esgotado (venda sob encomenda). Ele continua no site, no fim do catálogo, com a etiqueta "Esgotado" e o botão "Avise-me quando chegar" (WhatsApp); o servidor recusa a compra e tira do carrinho.
 
+### Envio automático pela SuperFrete
+
+O "envio" de cada pedido pago (aguardando → em separação → enviado → entregue) muda sozinho com os dados da SuperFrete:
+- **Aviso automático (webhook):** a SuperFrete chama `https://hera-loja.hera-loja.workers.dev/api/superfrete/webhook` na hora em que a etiqueta é paga, gerada, postada, entregue ou cancelada. O servidor confere a assinatura (`X-ME-Signature`) antes de aceitar. Para ligar, abra o `/admin` da loja e clique em **"Ligar aviso automático da SuperFrete"** (uma vez só). A chave do aviso fica guardada no banco da loja, nunca na tela nem em arquivo.
+- **Conferência de 30 em 30 minutos:** a rodada completa consulta na SuperFrete até 15 pedidos pagos ainda não entregues (primeiro os conferidos há mais tempo), porque a SuperFrete não reenvia um aviso perdido.
+- Etiqueta paga/gerada → **Em separação** (e o código de rastreio). Postada → **Enviado**: preenche `enviado_em`, transportadora, código e link de rastreio, se ainda estiverem vazios, e manda para a cliente o e-mail "Seu pedido foi enviado" (uma vez só por pedido, também quando marcado à mão no /admin). Entregue → **Entregue** (`entregue_em`). Etiqueta cancelada aparece no /admin.
+- Nunca volta etapa e nunca passa por cima do que foi marcado à mão mais à frente. O código de rastreio digitado à mão também fica.
+- O `hera-site-dados.json` leva esses campos e é reenviado logo depois de cada aviso (no máximo 1 vez por minuto). O Painel move o cartão para "Em transporte" e "Entregue" sozinho.
+
+### Estado das conexões (aba "Conexões" do Painel)
+
+A cada sincronização, o `hera-site-dados.json` leva `conexoes` com `mercadopago`, `superfrete`, `bling`, `email`, `drive` e `analytics`. Cada um tem `{ok, detalhe, verificado_em, como}`. Cada serviço recebe só uma leitura leve (nada é criado), e o resultado vale por 5 minutos. Com erro, vem `ok: false`, o motivo em português simples e, em `como`, o que fazer. Nunca vai chave, token ou dado de cliente.
+- **bling:** diz se a emissão automática de nota está ligada e a validade do certificado A1. O Bling não informa essa validade pela API, então ela vem de `BLING_CERTIFICADO_VALIDADE` no `wrangler.toml` (formato AAAA-MM-DD). O aviso aparece a partir de 30 dias antes de vencer.
+- **drive:** diz se o `hera-precos.json` e o `hera-cupons.json` da pasta Hera › Site foram lidos e a data de cada arquivo. A data do `hera-cupons.json` só aparece depois que a versão nova do `docs/planilha-apps-script.gs` for publicada no Apps Script.
+
 ---
 
 ## 7. Para ir para produção (só com a sua aprovação)

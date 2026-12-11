@@ -100,6 +100,8 @@ AVISO_VENDA_EMAILS = "beatrizestrade.be@gmail.com,contato@heraevodiaperfumes.com
 BLING_EMITIR_NFE = "1"
 # NCM dos perfumes ao cadastrar o produto no Bling (só números). CONFIRMAR COM O CONTADOR antes de emitir de verdade.
 BLING_NCM = "33030010"
+# validade do certificado digital A1 (AAAA-MM-DD), só para a aba Conexões do Painel avisar antes de vencer (o Bling não mostra pela API)
+BLING_CERTIFICADO_VALIDADE = ""
 # NCM por concentração: Eau de Toilette / Eau de Cologne = águas-de-colônia; Parfum, Elixir, Eau de Parfum e kits = perfumes
 BLING_NCM_PERFUME = "33030010"
 BLING_NCM_COLONIA = "33030020"

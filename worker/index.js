@@ -42,7 +42,7 @@
  */
 
 import { rotaRep, salvarRepresentante, adminRepresentantesHtml, paginaAdminRepresentantes, ADMIN_REP_CSS, representantesParaPainel, comissaoDaVenda, aplicarRepresentantesDoPainel } from './representantes.js';
-import { blingConfigurado, linkConectar, retornoBling, enviarPedidoBling, rodadaBling, notasParaPainel, statusBling, nomeSituacaoNfe } from './bling.js';
+import { blingConfigurado, linkConectar, retornoBling, enviarPedidoBling, rodadaBling, notasParaPainel, statusBling, nomeSituacaoNfe, testarBling } from './bling.js';
 
 const MP_API = 'https://api.mercadopago.com';
 const MAX_ITENS = 30;
@@ -55,13 +55,14 @@ export default {
       ctx.waitUntil(conferePedidoPainel(env).catch(e => console.error('pedido do painel', e && e.message)));
       return;
     }
-    ctx.waitUntil((blingConfigurado(env) ? produtosOficiais(env).then(of => rodadaBling(env, of)).catch(e => console.error('bling', e && e.message)) : Promise.resolve())
+    // etiquetas e status do envio na SuperFrete primeiro, para o hera-site-dados.json já sair com o envio atualizado
+    ctx.waitUntil(rodadaEtiquetas(env).catch(e => console.error('etiquetas', e && e.message))
+      .then(() => rodadaRastreio(env)).catch(e => console.error('rastreio', e && e.message))
+      .then(() => blingConfigurado(env) ? produtosOficiais(env).then(of => rodadaBling(env, of)) : null).catch(e => console.error('bling', e && e.message))
       .then(() => emailsNotaFiscal(env)).catch(e => console.error('e-mail da nota', e && e.message))
       .then(() => enviarDadosPainel(env)).catch(e => console.error('dados do painel', e && e.message)));
     ctx.waitUntil(lembrarCarrinhos(env).catch(e => console.error('lembrete de carrinho', e && e.message)));
     ctx.waitUntil(rodadaAvisos(env).catch(e => console.error('avisos', e && e.message)));
-    ctx.waitUntil(rodadaEtiquetas(env).catch(e => console.error('etiquetas', e && e.message))
-      .then(() => rodadaRastreio(env)).catch(e => console.error('rastreio', e && e.message)));
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -114,6 +115,17 @@ export default {
           let msg = 'criada';
           try { const r = await etiquetaSuperFrete(env, id, true); if (!r) msg = 'nada'; } catch (e) { msg = 'erro'; }
           return Response.redirect(new URL(`/admin?etiqueta=${encodeURIComponent(id)}&r=${msg}`, request.url).toString(), 303);
+        }
+        case 'POST /api/superfrete/webhook':
+          return await webhookSuperFrete(request, env, ctx);
+        case 'POST /api/superfrete/ligar-aviso': {
+          if (!senhaAdminOk(request, env)) return pedeSenha();
+          const origem = request.headers.get('Origin');
+          if (origem && origem !== url.origin) return new Response('Origem não permitida', { status: 403 });
+          let r = 'ligado';
+          try { await ligarWebhookSuperFrete(env, url.origin); } catch (e) { console.error('aviso da SuperFrete', e && e.message); r = 'erro'; }
+          await env.DB.prepare("DELETE FROM sincronia WHERE nome = 'conexoes'").run().catch(() => {});
+          return Response.redirect(new URL(`/admin?aviso_sf=${r}`, request.url).toString(), 303);
         }
         case 'POST /api/bling/reenviar': {
           if (!senhaAdminOk(request, env)) return pedeSenha();
@@ -1165,7 +1177,7 @@ async function vendaParaPlanilha(env, p, itens, ent) {
 
 async function mandarEmail(env, para, assunto, html) {
   if (!env.RESEND_API_KEY) return false;
-  const r = await fetch('https://api.resend.com/emails', {
+  const r = await fetch(`${(env.RESEND_URL || 'https://api.resend.com').replace(/\/+$/, '')}/emails`, { // RESEND_URL só para teste local
     method: 'POST',
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ from: env.EMAIL_REMETENTE || 'Hera Perfumes <contato@heraevodiaperfumes.com.br>', to: Array.isArray(para) ? para : [para], subject: assunto, html }),
@@ -1655,6 +1667,8 @@ async function enviarDadosPainel(env) {
       nota_erro: [5, 6, 7].includes(Number(p.nfe_situacao)) ? '' : (p.bling_erro || (Number(p.nfe_situacao) === 4 ? 'Nota rejeitada pela SEFAZ: veja o motivo no Bling' : '')) })),
     notas_fiscais: await notasParaPainel(env).catch(() => ({ conectado: false, notas: [] })),
     representantes: await representantesParaPainel(env).catch(() => []),
+    // estado de cada serviço para a aba "Conexões" do Painel (sem chave, token ou dado de cliente)
+    conexoes: await conexoesParaPainel(env).catch(() => ({})),
   };
   const r = await fetch(env.PLANILHA_URL, {
     method: 'POST', redirect: 'follow', signal: AbortSignal.timeout(60000),
@@ -1675,6 +1689,181 @@ async function enviarDadosPainel(env) {
     .bind('painel', new Date().toISOString(), ok ? 1 : 0,
       `${r.status} ${ok ? 'ok' : txt.slice(0, 200)} · ${dados.cadastros.length} cadastros, ${dados.pedidos.length} pedidos · ${cuponsMsg}`).run().catch(() => {});
   if (!ok) throw new Error('Apps Script respondeu ' + r.status + ' ' + txt.slice(0, 200));
+}
+
+/* ---------------- Estado das conexões (aba "Conexões" do Painel) ----------------
+   Uma chamada leve de leitura em cada serviço (nada é criado nem gravado lá). Cada item:
+   {ok, detalhe (português simples), verificado_em (ISO), como (o que fazer; vazio quando está tudo certo)}.
+   Nunca põe chave, token ou dado de cliente aqui. Guardado 5 minutos (tabela sincronia), para as sincronizações
+   seguidas (aviso da SuperFrete, pagamento, "Ativar no site agora") não repetirem as chamadas. */
+const PASSAGEIRO = 'Costuma ser passageiro: a próxima verificação (em até 30 minutos) confere de novo. Se continuar, me avise.';
+async function conexoesParaPainel(env) {
+  const ult = await env.DB.prepare("SELECT em, resultado FROM sincronia WHERE nome = 'conexoes'").first().catch(() => null);
+  if (ult && Date.now() - Date.parse(ult.em) < 5 * 60_000) { try { return JSON.parse(ult.resultado); } catch (e) {} }
+  const c = await verificarConexoes(env);
+  await env.DB.prepare("INSERT OR REPLACE INTO sincronia (nome, em, ok, resultado) VALUES ('conexoes', ?1, ?2, ?3)")
+    .bind(new Date().toISOString(), Object.values(c).every(x => x.ok) ? 1 : 0, JSON.stringify(c)).run().catch(() => {});
+  return c;
+}
+
+function dataBr(iso, comHora) {
+  const t = Date.parse(String(iso || ''));
+  if (!Number.isFinite(t)) return '';
+  const d = new Date(t - 3 * 3600_000).toISOString(); // horário de Brasília
+  return `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}${comHora ? ' ' + d.slice(11, 16) : ''}`;
+}
+
+// validade do certificado A1: o Bling não mostra pela API, então vem de BLING_CERTIFICADO_VALIDADE (AAAA-MM-DD, wrangler.toml)
+function certificadoA1(env, agora = Date.now()) {
+  const v = String(env.BLING_CERTIFICADO_VALIDADE || '').trim();
+  const renovar = 'Renove o e-CNPJ A1, instale no Bling (Configurações › Certificado digital) e atualize a data em BLING_CERTIFICADO_VALIDADE (wrangler.toml).';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return { ok: true, texto: 'validade do certificado A1: não informada (o Bling não mostra pela API)',
+    como: 'Veja a validade em Bling › Configurações › Certificado digital e coloque a data em BLING_CERTIFICADO_VALIDADE no wrangler.toml (formato AAAA-MM-DD), para o Painel avisar antes de vencer.' };
+  const dias = Math.floor((Date.parse(v + 'T23:59:59-03:00') - agora) / 86400_000);
+  if (dias < 0) return { ok: false, texto: `certificado A1 venceu em ${dataBr(v + 'T12:00:00Z')}: a nota fiscal não sai`, como: renovar };
+  if (dias <= 30) return { ok: true, texto: `certificado A1 vence em ${dataBr(v + 'T12:00:00Z')} (falta${dias === 1 ? '' : 'm'} ${dias} dia${dias === 1 ? '' : 's'})`, como: renovar };
+  return { ok: true, texto: `certificado A1 válido até ${dataBr(v + 'T12:00:00Z')}`, como: '' };
+}
+
+async function verificarConexoes(env) {
+  const item = (ok, detalhe, como) => ({ ok: !!ok, detalhe: String(detalhe), verificado_em: new Date().toISOString(), como: como || '' });
+  const seguro = async fn => {
+    try { return await fn(); }
+    catch (e) { return item(false, e && e.name === 'TimeoutError' ? 'Não respondeu a tempo agora.' : 'Não consegui falar com o serviço agora.', PASSAGEIRO); }
+  };
+  const naoLer = r => { try { r.body && r.body.cancel(); } catch (e) {} };
+
+  const mercadopago = async () => {
+    if (!env.MP_ACCESS_TOKEN) return item(false, 'Falta a chave do Mercado Pago no servidor: o site não consegue cobrar.',
+      'No Cloudflare (Workers › hera-loja › Configurações › Variáveis e segredos), cadastre o segredo MP_ACCESS_TOKEN com o Access Token de produção do Mercado Pago.');
+    const r = await fetch(`${MP_API}/users/me`, { headers: { Authorization: `Bearer ${env.MP_ACCESS_TOKEN}` }, signal: AbortSignal.timeout(8000) });
+    naoLer(r);
+    if (r.status === 401 || r.status === 403) return item(false, 'O Mercado Pago recusou a chave do site (vencida ou trocada): o site não consegue cobrar.',
+      'Gere um Access Token de produção no Mercado Pago (Suas integrações › Credenciais) e troque o segredo MP_ACCESS_TOKEN no Cloudflare.');
+    if (!r.ok) return item(false, `O Mercado Pago não respondeu direito agora (erro ${r.status}).`, PASSAGEIRO);
+    const teste = String(env.MP_ACCESS_TOKEN).startsWith('TEST-');
+    const det = `Conta conectada · ${teste ? 'chave de TESTE (não cobra de verdade)' : 'chave de produção'} · ${env.MP_WEBHOOK_SECRET ? 'aviso de pagamento com assinatura' : 'aviso de pagamento sem assinatura'}`;
+    if (teste && env.MODO === 'producao') return item(false, det, 'Troque o segredo MP_ACCESS_TOKEN no Cloudflare pela chave de produção (começa com APP_USR-).');
+    return item(true, det, env.MP_WEBHOOK_SECRET ? '' : 'Cadastre o segredo MP_WEBHOOK_SECRET no Cloudflare (Mercado Pago › Suas integrações › Webhooks › Assinatura secreta).');
+  };
+
+  const superfrete = async () => {
+    if (!env.SUPERFRETE_TOKEN) return item(false, 'Falta a chave da SuperFrete no servidor: o site não cota frete nem cria etiqueta.',
+      'Cadastre o segredo SUPERFRETE_TOKEN no Cloudflare (o token fica em web.superfrete.com › Integrações).');
+    let u;
+    try { u = await chamarSuperFrete(env, 'GET', '/api/v0/user'); }
+    catch (e) {
+      if (e && e.name === 'TimeoutError') throw e;
+      const s = Number((/SuperFrete (\d+)/.exec(e && e.message || '') || [])[1]) || 0;
+      if (s === 401 || s === 403) return item(false, 'A SuperFrete recusou a chave do site (token vencido ou apagado): o frete e as etiquetas param.',
+        'Gere um token novo em web.superfrete.com › Integrações e troque o segredo SUPERFRETE_TOKEN no Cloudflare.');
+      return item(false, s ? `A SuperFrete não respondeu direito agora (erro ${s}).` : 'A SuperFrete não respondeu agora.', PASSAGEIRO);
+    }
+    const saldo = Number(u && u.balance);
+    let aviso = 'desligado';
+    const cfg = await avisoSuperFrete(env);
+    if (cfg && cfg.id) {
+      try {
+        const ws = await chamarSuperFrete(env, 'GET', '/api/v0/webhook');
+        const w = (Array.isArray(ws) ? ws : []).find(x => x && String(x.id) === cfg.id);
+        aviso = w && w.is_active !== false ? 'ligado' : 'desligado (foi apagado ou pausado na SuperFrete)';
+      } catch (e) { aviso = 'ligado (não deu para conferir agora)'; }
+    }
+    const det = `Conta conectada${Number.isFinite(saldo) ? ' · saldo R$ ' + saldo.toFixed(2).replace('.', ',') : ''} · aviso automático de envio: ${aviso} · conferência do status de 30 em 30 minutos`;
+    return item(true, det, aviso.startsWith('ligado') ? '' : 'Para o status do envio mudar na hora, abra o /admin da loja e clique em "Ligar aviso automático da SuperFrete". Sem isso, muda em até 30 minutos.');
+  };
+
+  const bling = async () => {
+    const s = await statusBling(env);
+    const emissao = `emissão automática de nota: ${s.emissao_automatica ? 'ligada' : 'desligada'}`;
+    const cert = certificadoA1(env);
+    if (!s.configurado) return item(false, `Bling não configurado · ${emissao} · ${cert.texto}`,
+      'Cadastre os segredos BLING_CLIENT_ID e BLING_CLIENT_SECRET no Cloudflare e depois clique em "Conectar Bling" no /admin da loja.');
+    if (!s.conectado) return item(false, `Bling desconectado: os pedidos e as notas não vão para o Bling · ${emissao} · ${cert.texto}`,
+      'Abra o /admin da loja e clique em "Conectar Bling" (entre com a conta do Bling da Hera).');
+    try { await testarBling(env); }
+    catch (e) {
+      if (e && e.name === 'TimeoutError') throw e;
+      if (e && e.conexao && !/esperar/.test(e.message || '')) return item(false, `O Bling recusou o acesso do site · ${emissao} · ${cert.texto}`,
+        'Abra o /admin da loja e clique em "Conectar Bling" para autorizar de novo.');
+      return item(false, `O Bling não respondeu direito agora · ${emissao} · ${cert.texto}`, PASSAGEIRO);
+    }
+    return item(cert.ok, `Conectado · ${emissao} · ${cert.texto}`, cert.como);
+  };
+
+  const email = async () => {
+    if (!env.RESEND_API_KEY) return item(false, 'Falta a chave do Resend: o site não manda e-mails (entrada, envio, nota fiscal).',
+      'Cadastre o segredo RESEND_API_KEY no Cloudflare (chave em resend.com › API Keys).');
+    const dominio = ((/@([^>\s]+)/.exec(env.EMAIL_REMETENTE || '') || [])[1] || 'heraevodiaperfumes.com.br').toLowerCase();
+    const r = await fetch(`${(env.RESEND_URL || 'https://api.resend.com').replace(/\/+$/, '')}/domains`, { headers: { Authorization: `Bearer ${env.RESEND_API_KEY}` }, signal: AbortSignal.timeout(8000) });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) {
+      const d = (Array.isArray(j.data) ? j.data : []).find(x => x && String(x.name || '').toLowerCase() === dominio);
+      if (!d) return item(false, `O domínio ${dominio} não está cadastrado no Resend: os e-mails não saem.`, 'No resend.com › Domains, adicione o domínio e copie os registros DNS para o Registro.br.');
+      if (d.status !== 'verified') return item(false, `O domínio ${dominio} ainda não está verificado no Resend (situação: ${String(d.status || '?').slice(0, 30)}).`,
+        'Confira os registros DNS do Resend no Registro.br e clique em "Verify" em resend.com › Domains.');
+      return item(true, `Resend conectado · domínio ${dominio} verificado`, '');
+    }
+    // chave "só de envio" responde 401 restricted_api_key aqui: a chave é aceita, só não lista os domínios
+    if (r.status === 401 && /restrict/i.test(JSON.stringify(j))) return item(true, `Resend conectado (chave só de envio) · envia como ${dominio}`, '');
+    if (r.status >= 400 && r.status < 500) return item(false, 'O Resend recusou a chave do site: os e-mails não saem.',
+      'Crie uma chave nova em resend.com › API Keys (permissão de envio) e troque o segredo RESEND_API_KEY no Cloudflare.');
+    return item(false, `O Resend não respondeu direito agora (erro ${r.status}).`, PASSAGEIRO);
+  };
+
+  const drive = async () => {
+    if (!env.PLANILHA_URL || !env.PLANILHA_SEGREDO) return item(false, 'Falta o endereço do Apps Script no servidor: preços, cupons e Painel não sincronizam.',
+      'Cadastre os segredos PLANILHA_URL e PLANILHA_SEGREDO no Cloudflare.');
+    const pede = async aba => {
+      const r = await fetch(env.PLANILHA_URL, {
+        method: 'POST', redirect: 'follow', signal: AbortSignal.timeout(20000),
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ segredo: env.PLANILHA_SEGREDO, aba }),
+      });
+      return JSON.parse(await r.text());
+    };
+    const [p, c] = await Promise.all([pede('precos').catch(() => null), pede('cupons').catch(() => null)]);
+    if (!p && !c) return item(false, 'O Apps Script "Hera - e-mails do site" não respondeu: preços e cupons do Painel não chegam ao site.',
+      'Abra o Apps Script, confira em Implantar › Gerenciar implantações se a implantação está ativa e se a conta dona ainda tem acesso à pasta Hera › Site.');
+    const partes = [], como = [];
+    if (p && p.ok) partes.push(`hera-precos.json lido (arquivo de ${dataBr(p.arquivo && p.arquivo.modificado_em, true) || 'data não informada'})`);
+    else if (!p) { partes.push('hera-precos.json: o Apps Script não respondeu'); como.push(PASSAGEIRO); }
+    else if (/não encontrado/.test(p.erro || '')) {
+      partes.push('hera-precos.json não encontrado na pasta Hera › Site (o site usa os preços do produtos.json)');
+      como.push('No Painel, salve os preços: ele grava o hera-precos.json na pasta Hera › Site.');
+    } else if (/sem acesso/.test(p.erro || '')) {
+      partes.push('sem acesso à pasta Hera › Site');
+      como.push('Compartilhe a pasta Hera › Site com a conta dona do Apps Script, como editora.');
+    } else { partes.push('hera-precos.json não foi lido (arquivo com defeito)'); como.push('No Painel, salve os preços de novo para regravar o hera-precos.json.'); }
+    if (c && c.ok) {
+      const a = c.arquivo || null;
+      partes.push(`hera-cupons.json lido (${a && a.modificado_em ? 'arquivo de ' + dataBr(a.modificado_em, true) + (a.onde === 'reserva' ? ', fora da pasta Hera › Site' : '') : 'data não informada'})`);
+      if (!a) como.push('Atualize o Apps Script "Hera - e-mails do site" com o código de docs/planilha-apps-script.gs para aparecer a data do hera-cupons.json.');
+      else if (a.onde === 'reserva') como.push('Peça para o Painel gravar o hera-cupons.json dentro da pasta Hera › Site.');
+    } else if (!c) { partes.push('hera-cupons.json: o Apps Script não respondeu'); como.push(PASSAGEIRO); }
+    else { partes.push('hera-cupons.json não encontrado (os cupons que já estão no site continuam valendo)'); como.push('No Painel, salve os cupons: ele grava o hera-cupons.json na pasta Hera › Site.'); }
+    const ok = !!(p && p.ok && c && c.ok);
+    return item(ok, partes.join(' · '), [...new Set(como)].join(' '));
+  };
+
+  const analytics = async () => {
+    const site = (env.SITE_URL || '').replace(/\/+$/, '');
+    if (!site) return item(false, 'Endereço do site oficial não configurado.', 'Preencha SITE_URL no wrangler.toml.');
+    const r = await fetch(site + '/', { signal: AbortSignal.timeout(8000), cf: { cacheTtl: 0 } });
+    if (!r.ok) { naoLer(r); return item(false, `O site oficial não abriu agora (erro ${r.status}).`, PASSAGEIRO); }
+    const html = await r.text();
+    const id = (/'(G-[A-Z0-9]{6,})'/.exec(html) || [])[1];
+    if (!id) return item(false, 'O site oficial está sem a etiqueta do Google Analytics: nada é medido.', 'Peça para pôr o ID de medição (G-…) do Google Analytics no index.html.');
+    if (/var GA_OFICIAL\s*=\s*false/.test(html)) return item(false, 'A etiqueta do Google Analytics está desligada no domínio oficial (só mede o site de teste).',
+      'Depois que a política de privacidade tiver o trecho do Google Analytics, peça para ligar GA_OFICIAL no index.html.');
+    const g = await fetch(`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(8000) });
+    naoLer(g);
+    if (!g.ok) return item(false, `O Google não entregou a etiqueta do Analytics agora (erro ${g.status}).`,
+      'Confira no Google Analytics (Administrador › Fluxos de dados) se o ID de medição é o mesmo do site. Se for, é passageiro.');
+    return item(true, 'Etiqueta do Google Analytics no site oficial, carregando normalmente (mede quem aceita os cookies) · os números ficam no Google Analytics', '');
+  };
+
+  const [mp, sf, bl, em, dr, ga] = await Promise.all([mercadopago, superfrete, bling, email, drive, analytics].map(seguro));
+  return { mercadopago: mp, superfrete: sf, bling: bl, email: em, drive: dr, analytics: ga };
 }
 
 // Cupons que vêm do Painel (hera-cupons.json): grava/atualiza na tabela cupons.
@@ -1762,7 +1951,7 @@ function pedeSenha() {
 async function chamarSuperFrete(env, metodo, caminho, corpo) {
   const base = (env.SUPERFRETE_URL || 'https://api.superfrete.com').replace(/\/+$/, '');
   const r = await fetch(base + caminho, {
-    method: metodo,
+    method: metodo, signal: AbortSignal.timeout(15000),
     headers: {
       Authorization: `Bearer ${env.SUPERFRETE_TOKEN}`,
       'User-Agent': 'HeraPerfumes/1.0 (contato@heraevodiaperfumes.com.br)',
@@ -1858,48 +2047,147 @@ async function rodadaEtiquetas(env) {
   for (const r of results || []) { try { await etiquetaSuperFrete(env, r.id); } catch (e) { console.error('etiqueta', r.id, e.message); } }
 }
 
-// Rastreio da SuperFrete: de 30 em 30 minutos, consulta as etiquetas dos pedidos ainda não entregues.
-// Etiqueta paga (released) → grava o código de rastreio e marca "Em separação"; postada (posted) → "Enviado"
-// e avisa a cliente por e-mail; entregue (delivered) → "Entregue". A cliente vê tudo em Minha conta.
+/* ---------------- Status do envio pela SuperFrete ----------------
+   Dois caminhos, a mesma regra (aplicarStatusSuperFrete):
+   1) aviso automático (webhook): a SuperFrete chama /api/superfrete/webhook na hora em que a etiqueta é paga,
+      gerada, postada, entregue ou cancelada. Liga uma vez pelo botão do /admin ("Ligar aviso automático").
+   2) conferência de 30 em 30 minutos (rodadaRastreio): consulta /api/v0/order/info de cada pedido pago ainda
+      não entregue, porque um aviso perdido não é reenviado.
+   Etiqueta paga ou gerada → "Em separação" (e o código de rastreio); postada → "Enviado" (enviado_em, transportadora,
+   rastreio e link, se ainda não tiver) e e-mail para a cliente (uma vez só); entregue → "Entregue" (entregue_em).
+   Nunca volta etapa e nunca passa por cima do que foi marcado à mão mais à frente. */
+const ORDEM_ENVIO = { aguardando: 0, separando: 1, enviado: 2, entregue: 3 };
+const EVENTOS_SUPERFRETE = ['order.released', 'order.generated', 'order.posted', 'order.delivered', 'order.cancelled', 'tracking.updated'];
+const CANCELADA_SF = 'a etiqueta foi cancelada na SuperFrete';
+const dataIso = v => { const t = Date.parse(String(v || '')); return Number.isFinite(t) ? new Date(t).toISOString() : null; };
+
+async function aplicarStatusSuperFrete(env, p, o, ctx) {
+  const st = String(o && o.status || '').toLowerCase();
+  const agora = new Date().toISOString();
+  if (st === 'canceled' || st === 'cancelled') { // na API é "canceled"; no aviso, "cancelled"
+    await env.DB.prepare('UPDATE pedidos SET superfrete_erro = COALESCE(superfrete_erro, ?2), superfrete_conferido_em = ?3 WHERE id = ?1')
+      .bind(p.id, CANCELADA_SF, agora).run();
+    return false;
+  }
+  const atual = ORDEM_ENVIO[p.status_envio] !== undefined ? p.status_envio : 'aguardando';
+  const daSf = st === 'delivered' ? 'entregue' : st === 'posted' ? 'enviado' : (st === 'released' || st === 'generated') ? 'separando' : atual;
+  const envio = ORDEM_ENVIO[daSf] > ORDEM_ENVIO[atual] ? daSf : atual;
+  const codigo = String(o.tracking || '').trim().slice(0, 60) || null;
+  let link = String(o.tracking_url || '').trim();
+  if (link && !/^https?:\/\//i.test(link)) link = 'https://' + link;
+  if (!/^https:\/\//i.test(link)) link = codigo ? `https://rastreio.superfrete.com/#/tracking/${encodeURIComponent(codigo)}` : '';
+  // só preenche o que está vazio (o que foi digitado à mão fica)
+  const novoCodigo = !p.rastreio_codigo && codigo ? codigo : null;
+  const novoLink = !p.rastreio_url && link && (!p.rastreio_codigo || p.rastreio_codigo === codigo) ? link.slice(0, 500) : null;
+  const novaTransp = !p.transportadora ? (SERVICOS_FRETE[Number(o.service_id)] || null) : null;
+  const enviadoEm = ORDEM_ENVIO[envio] >= 2 && !p.enviado_em ? (dataIso(o.posted_at) || agora) : null;
+  const entregueEm = envio === 'entregue' && !p.entregue_em ? (dataIso(o.delivered_at) || agora) : null;
+  if (envio === atual && !novoCodigo && !novoLink && !novaTransp && !enviadoEm && !entregueEm) {
+    await env.DB.prepare('UPDATE pedidos SET superfrete_conferido_em = ?2 WHERE id = ?1').bind(p.id, agora).run();
+    return false;
+  }
+  const r = await env.DB.prepare(
+    `UPDATE pedidos SET status_envio = ?2, rastreio_codigo = COALESCE(rastreio_codigo, ?3), rastreio_url = COALESCE(rastreio_url, ?4),
+       transportadora = COALESCE(transportadora, ?5), enviado_em = COALESCE(enviado_em, ?6), entregue_em = COALESCE(entregue_em, ?7),
+       superfrete_conferido_em = ?8, atualizado_em = ?8
+     WHERE id = ?1 AND COALESCE(status_envio, 'aguardando') = ?9`
+  ).bind(p.id, envio, novoCodigo, novoLink, novaTransp, enviadoEm, entregueEm, agora, atual).run();
+  if (!(r.meta && r.meta.changes)) return false; // alguém mudou o pedido à mão agora: a próxima conferência vê de novo
+  if (envio === 'enviado' && ORDEM_ENVIO[atual] < 2) {
+    const tarefa = emailPedidoEnviado(env, p.id).catch(e => console.error('e-mail de envio', p.id, e && e.message));
+    if (ctx) ctx.waitUntil(tarefa); else await tarefa;
+  }
+  return true;
+}
+
+// E-mail "Seu pedido foi enviado" (o mesmo do /admin): sai uma vez só por pedido (trava em envio_email_em antes de mandar)
+async function emailPedidoEnviado(env, id, origem) {
+  const agora = new Date().toISOString();
+  const trava = await env.DB.prepare(
+    "UPDATE pedidos SET envio_email_em = ?2 WHERE id = ?1 AND envio_email_em IS NULL AND COALESCE(email_cliente, '') <> ''"
+  ).bind(id, agora).run();
+  if (!(trava.meta && trava.meta.changes)) return false;
+  const solta = () => env.DB.prepare('UPDATE pedidos SET envio_email_em = NULL WHERE id = ?1 AND envio_email_em = ?2').bind(id, agora).run().catch(() => {});
+  try {
+    const p = await env.DB.prepare('SELECT id, email_cliente, transportadora, rastreio_codigo FROM pedidos WHERE id = ?1').bind(id).first();
+    const site = (env.SITE_URL || origem || env.LOJA_URL || '').replace(/\/+$/, '');
+    const transp = p.transportadora || '', codigo = p.rastreio_codigo || '';
+    const ok = await mandarEmail(env, p.email_cliente, `Seu pedido ${p.id} foi enviado`,
+      moldeEmail('Seu perfume está a caminho!', `O pedido <b>${escHtml(p.id)}</b> foi enviado${transp ? ' por ' + escHtml(transp) : ''}.${codigo ? ' Código de rastreio: <b>' + escHtml(codigo) + '</b>.' : ''}`,
+        'Acompanhar meu pedido', `${site}/#minha-conta`));
+    if (!ok) await solta();
+    return ok;
+  } catch (e) { await solta(); throw e; }
+}
+
+// conferência de 30 em 30 minutos: até 15 pedidos pagos (plano gratuito: poucas chamadas por rodada) ainda não entregues, primeiro os conferidos há mais tempo
 async function rodadaRastreio(env) {
-  if (!env.SUPERFRETE_TOKEN) return;
+  if (!env.SUPERFRETE_TOKEN) return false;
   const desde = new Date(Date.now() - 60 * 86400_000).toISOString();
   const { results } = await env.DB.prepare(
     `SELECT * FROM pedidos WHERE superfrete_id IS NOT NULL AND status LIKE 'aprovado%' AND COALESCE(status_envio, 'aguardando') <> 'entregue'
-       AND COALESCE(pago_em, criado_em) >= ?1 ORDER BY criado_em LIMIT 25`
-  ).bind(desde).all();
-  const site = (env.SITE_URL || env.LOJA_URL || '').replace(/\/+$/, '');
+       AND COALESCE(superfrete_erro, '') <> ?2 AND COALESCE(pago_em, criado_em) >= ?1
+     ORDER BY COALESCE(superfrete_conferido_em, ''), criado_em LIMIT 15`
+  ).bind(desde, CANCELADA_SF).all();
+  let mudou = false;
   for (const p of results || []) {
     try {
       const o = await chamarSuperFrete(env, 'GET', `/api/v0/order/info/${encodeURIComponent(p.superfrete_id)}`);
-      if (!o) continue;
-      const codigo = String(o.tracking || '').trim().slice(0, 60) || null;
-      const agora = new Date().toISOString();
-      if (o.status === 'canceled') {
-        await env.DB.prepare('UPDATE pedidos SET superfrete_erro = ?2 WHERE id = ?1 AND superfrete_erro IS NULL')
-          .bind(p.id, 'a etiqueta foi cancelada na SuperFrete').run();
-        continue;
-      }
-      const ordem = { aguardando: 0, separando: 1, enviado: 2, entregue: 3 };
-      const atual = p.status_envio || 'aguardando';
-      const novo = o.status === 'delivered' ? 'entregue' : o.status === 'posted' ? 'enviado' : o.status === 'released' ? 'separando' : atual;
-      const envio = (ordem[novo] || 0) > (ordem[atual] || 0) ? novo : atual; // nunca volta para trás
-      if (envio === atual && (!codigo || p.rastreio_codigo === codigo)) continue;
-      await env.DB.prepare(
-        `UPDATE pedidos SET status_envio = ?2, rastreio_codigo = COALESCE(?3, rastreio_codigo), transportadora = COALESCE(transportadora, ?4),
-           enviado_em = CASE WHEN ?2 IN ('enviado','entregue') THEN COALESCE(enviado_em, ?5) ELSE enviado_em END,
-           entregue_em = CASE WHEN ?2 = 'entregue' THEN COALESCE(entregue_em, ?6) ELSE entregue_em END,
-           atualizado_em = ?7 WHERE id = ?1`
-      ).bind(p.id, envio, codigo, null, o.posted_at || agora, o.status === 'delivered' ? (o.updated_at || agora) : agora, agora).run();
-      // e-mail "foi enviado" (uma vez só, quando passa para Enviado)
-      if (envio === 'enviado' && atual !== 'enviado' && atual !== 'entregue' && p.email_cliente) {
-        const transp = p.transportadora || '';
-        await mandarEmail(env, p.email_cliente, `Seu pedido ${p.id} foi enviado`,
-          moldeEmail('Seu perfume está a caminho!', `O pedido <b>${escHtml(p.id)}</b> foi enviado${transp ? ' por ' + escHtml(transp) : ''}.${(codigo || p.rastreio_codigo) ? ' Código de rastreio: <b>' + escHtml(codigo || p.rastreio_codigo) + '</b>.' : ''}`,
-            'Acompanhar meu pedido', `${site}/#minha-conta`)).catch(() => false);
-      }
+      if (o && await aplicarStatusSuperFrete(env, p, o)) mudou = true;
     } catch (e) { console.error('rastreio', p.id, e.message); }
   }
+  return mudou;
+}
+
+async function ajuste(env, nome) {
+  const r = await env.DB.prepare('SELECT valor FROM ajustes WHERE nome = ?1').bind(nome).first().catch(() => null);
+  return r ? r.valor : null;
+}
+async function avisoSuperFrete(env) { try { return JSON.parse(await ajuste(env, 'superfrete_webhook') || 'null'); } catch (e) { return null; } }
+const urlAvisoSuperFrete = (env, origem) => `${(env.LOJA_URL || origem || '').replace(/\/+$/, '')}/api/superfrete/webhook`;
+
+// Cria o aviso automático (Webhook App) na SuperFrete. O secret_token só vem nesta resposta: fica guardado no banco
+// (tabela ajustes), nunca na tela nem em arquivo. Ligar de novo apaga o aviso antigo deste mesmo endereço.
+async function ligarWebhookSuperFrete(env, origem) {
+  if (!env.SUPERFRETE_TOKEN) throw new Error('falta o segredo SUPERFRETE_TOKEN');
+  const alvo = urlAvisoSuperFrete(env, origem);
+  const lista = await chamarSuperFrete(env, 'GET', '/api/v0/webhook').catch(() => []);
+  for (const w of Array.isArray(lista) ? lista : []) {
+    if (w && w.id && w.url === alvo) await chamarSuperFrete(env, 'DELETE', `/api/v0/webhook/${encodeURIComponent(w.id)}`).catch(() => {});
+  }
+  const r = await chamarSuperFrete(env, 'POST', '/api/v0/webhook', { name: 'Hera Perfumes (site)', url: alvo, events: EVENTOS_SUPERFRETE });
+  if (!r || !r.id || !r.secret_token) throw new Error('a SuperFrete não devolveu o aviso criado');
+  await env.DB.prepare('INSERT OR REPLACE INTO ajustes (nome, valor, em) VALUES (?1, ?2, ?3)')
+    .bind('superfrete_webhook', JSON.stringify({ id: String(r.id), segredo: String(r.secret_token), url: alvo }), new Date().toISOString()).run();
+  return String(r.id);
+}
+
+// POST da SuperFrete: confere a assinatura (X-ME-Signature = HMAC-SHA256 do corpo, em hexadecimal) e aplica o status
+async function webhookSuperFrete(request, env, ctx) {
+  const corpo = await request.text();
+  if (corpo.length > 200_000) return new Response('grande demais', { status: 413 });
+  const cfg = await avisoSuperFrete(env);
+  if (!cfg || !cfg.segredo) return new Response('aviso não ligado', { status: 404 });
+  const chave = await crypto.subtle.importKey('raw', new TextEncoder().encode(cfg.segredo), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const mac = await crypto.subtle.sign('HMAC', chave, new TextEncoder().encode(corpo));
+  const esperada = [...new Uint8Array(mac)].map(b => b.toString(16).padStart(2, '0')).join('');
+  if (!igualSeguro(String(request.headers.get('X-ME-Signature') || '').trim().toLowerCase(), esperada)) return new Response('assinatura inválida', { status: 401 });
+  let ev = null; try { ev = JSON.parse(corpo); } catch (e) {}
+  const d = ev && ev.data;
+  const sfId = d ? String(d.id || d.order_id || '').slice(0, 80) : '';
+  if (!sfId) return new Response('ok');
+  const p = await env.DB.prepare(
+    "SELECT * FROM pedidos WHERE superfrete_id = ?1 AND status LIKE 'aprovado%' AND COALESCE(status_envio, 'aguardando') <> 'entregue'"
+  ).bind(sfId).first();
+  if (!p) return new Response('ok'); // etiqueta feita fora do site, pedido já entregue ou não pago
+  if (await aplicarStatusSuperFrete(env, p, d, ctx)) {
+    // o Painel move o cartão sozinho: manda o hera-site-dados.json logo (no máximo 1 vez por minuto)
+    ctx.waitUntil((async () => {
+      const ult = await env.DB.prepare("SELECT em FROM sincronia WHERE nome = 'painel'").first().catch(() => null);
+      if (!(ult && Date.now() - Date.parse(ult.em) < 60_000)) await enviarDadosPainel(env);
+    })().catch(e => console.error('dados do painel', e && e.message)));
+  }
+  return new Response('ok');
 }
 
 function superfreteLinha(p) {
@@ -1980,6 +2268,8 @@ async function painelAdmin(request, env) {
     : bs.conectado
       ? `<div class="bling ok2">Bling conectado desde ${escHtml((bs.conectado_em || '').slice(0, 16).replace('T', ' '))} · nota automática: <b>${bs.emissao_automatica ? 'ligada' : 'desligada'}</b>${bs.ncm ? '' : ' · <b>falta o NCM (BLING_NCM)</b>'} · <a href="/api/bling/conectar">reconectar</a></div>`
       : `<div class="bling">${bs.aviso ? escHtml(bs.aviso) + '<br>' : ''}<a class="btn" href="/api/bling/conectar">Conectar Bling</a></div>`;
+  const sfAviso = await avisoSuperFrete(env);
+  const sfBox = !env.SUPERFRETE_TOKEN ? '' : `<form method="post" action="/api/superfrete/ligar-aviso" class="bling${sfAviso ? ' ok2' : ''}">SuperFrete: aviso automático de envio <b>${sfAviso ? 'ligado' : 'desligado'}</b>${sfAviso ? ' (o status muda na hora em que a etiqueta é postada ou entregue)' : ' (sem ele, o status muda na conferência de 30 em 30 minutos)'} · <button class="mini">${sfAviso ? 'Ligar de novo' : 'Ligar aviso automático da SuperFrete'}</button>${url.searchParams.get('aviso_sf') ? (url.searchParams.get('aviso_sf') === 'erro' ? ' <b class="er">não consegui ligar agora, tente de novo</b>' : ' <b>ligado!</b>') : ''}</form>`;
   const blingMsg = url.searchParams.get('bling') ? `<p class="ok">Pedido ${escHtml(url.searchParams.get('bling'))}: ${url.searchParams.get('r') === 'erro' ? 'o Bling recusou de novo (veja o motivo no pedido)' : 'enviado para o Bling'}.</p>` : '';
   const aviso = blingMsg + (url.searchParams.get('ok') ? `<p class="ok">Pedido ${escHtml(url.searchParams.get('ok'))} atualizado${url.searchParams.get('email') ? ' e e-mail enviado para a cliente' : ''}.</p>` : '');
   const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
@@ -1993,8 +2283,8 @@ input,select{min-height:38px;border:1px solid #d9cbc4;border-radius:8px;padding:
 .porcod{background:#fff;border:1px solid #eadfd8;border-radius:14px;padding:16px;margin:0 0 16px;overflow-x:auto}.porcod h2{font-family:Georgia,serif;font-weight:400;font-size:20px;margin:0 0 10px}
 .porcod table{border-collapse:collapse;width:100%;font-size:14px;min-width:640px}.porcod th,.porcod td{text-align:left;padding:8px 10px;border-bottom:1px solid #f0e6e0}
 .porcod th{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#88072B}.porcod td:nth-child(n+3),.porcod th:nth-child(n+3){text-align:right}
-.porcod tr.sel td{background:#fbf0f2;font-weight:600}.porcod tr.tot td{font-weight:700;border-bottom:0}.porcod a{color:#88072B;font-weight:600}.porcod .filtro{margin:12px 0 0;font-size:14px}.bling{background:#fff;border:1px solid #eadfd8;border-radius:12px;padding:12px 14px;margin:0 0 14px;font-size:14px}.bling.ok2{border-color:#bfe3cb}.btn{display:inline-block;margin-top:6px;background:#3B0B18;color:#fff;padding:8px 16px;border-radius:999px;text-decoration:none}.bl{margin-top:10px;font-size:13px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}.bl .er{color:#9a1c1c}.bl button{min-height:30px;padding:0 14px;font-size:12px}.ent{margin-top:8px;font-size:13px;background:#fbf7f2;border-radius:8px;padding:8px 10px}${ADMIN_REP_CSS}</style></head><body>
-<h1>Pedidos · Hera Perfumes</h1>${blingBox}${resumoHtml}<div id="representantes">${await adminRepresentantesHtml(env, helpersRep()).catch(e => '<p>Representantes: ' + escHtml(e.message) + '</p>')}</div><p>Com a etiqueta paga na SuperFrete, o código de rastreio entra sozinho no pedido (em até 30 minutos) e a cliente vê em "Minha conta". Quando a SuperFrete marcar como postada, o pedido vira <b>Enviado</b> e a cliente recebe um e-mail. Você também pode preencher à mão.</p>${aviso}${linhas}</body></html>`;
+.porcod tr.sel td{background:#fbf0f2;font-weight:600}.porcod tr.tot td{font-weight:700;border-bottom:0}.porcod a{color:#88072B;font-weight:600}.porcod .filtro{margin:12px 0 0;font-size:14px}.bling{background:#fff;border:1px solid #eadfd8;border-radius:12px;padding:12px 14px;margin:0 0 14px;font-size:14px}.bling.ok2{border-color:#bfe3cb}.btn{display:inline-block;margin-top:6px;background:#3B0B18;color:#fff;padding:8px 16px;border-radius:999px;text-decoration:none}.bl{margin-top:10px;font-size:13px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}.bl .er{color:#9a1c1c}.bl button,.bling .mini{min-height:30px;padding:0 14px;font-size:12px}.bling .er{color:#9a1c1c}.ent{margin-top:8px;font-size:13px;background:#fbf7f2;border-radius:8px;padding:8px 10px}${ADMIN_REP_CSS}</style></head><body>
+<h1>Pedidos · Hera Perfumes</h1>${blingBox}${sfBox}${resumoHtml}<div id="representantes">${await adminRepresentantesHtml(env, helpersRep()).catch(e => '<p>Representantes: ' + escHtml(e.message) + '</p>')}</div><p>Com a etiqueta paga na SuperFrete, o código de rastreio entra sozinho no pedido e a cliente vê em "Minha conta". Quando a SuperFrete marcar como postada, o pedido vira <b>Enviado</b> e a cliente recebe um e-mail (uma vez só); quando marcar entregue, vira <b>Entregue</b>. Com o aviso automático ligado isso acontece na hora; sem ele, em até 30 minutos. O site nunca volta uma etapa nem desfaz o que você marcou à mão mais à frente.</p>${aviso}${linhas}</body></html>`;
   return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
 
@@ -2020,12 +2310,7 @@ async function salvarAdmin(request, env) {
 
   let avisou = false;
   if (envio === 'enviado' && antes.status_envio !== 'enviado' && antes.email_cliente) {
-    const site = (env.SITE_URL || propria).replace(/\/+$/, '');
-    const codigo = campo('rastreio_codigo', 60);
-    try {
-      avisou = await mandarEmail(env, antes.email_cliente, `Seu pedido ${id} foi enviado`,
-        moldeEmail('Seu perfume está a caminho!', `O pedido <b>${escHtml(id)}</b> foi enviado${campo('transportadora') ? ' por ' + escHtml(campo('transportadora')) : ''}.${codigo ? ' Código de rastreio: <b>' + escHtml(codigo) + '</b>.' : ''}`, 'Acompanhar meu pedido', `${site}/#minha-conta`));
-    } catch { avisou = false; }
+    try { avisou = await emailPedidoEnviado(env, id, propria); } catch { avisou = false; }
   }
   return Response.redirect(`${propria}/admin?ok=${encodeURIComponent(id)}${avisou ? '&email=1' : ''}`, 303);
 }
