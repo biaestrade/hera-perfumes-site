@@ -2133,26 +2133,56 @@ async function acharEtiquetaPeloRastreio(env, codigo, lista) {
   }
   return o && o.order_id ? String(o.order_id).slice(0, 80) : null;
 }
-// liga a etiqueta ao pedido (se ela ainda não estiver em outro pedido) e tira o aviso de etiqueta cancelada
-async function ligarEtiqueta(env, pedidoId, sfId) {
+// A etiqueta do site foi cancelada e refeita à mão (com outro código de rastreio): acha a nova pelo destinatário.
+// Vale a etiqueta não cancelada, criada depois do pagamento, para o mesmo CEP e com o mesmo CPF (ou o mesmo nome),
+// e só se houver exatamente uma assim (com duas ou mais, não adivinha).
+const soLetras = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z]/g, '');
+async function acharEtiquetaPeloDestinatario(env, p, lista) {
+  let ent = {}; try { ent = JSON.parse(p.entrega || '{}'); } catch (e) {}
+  const cep = String(ent.cep || '').replace(/\D/g, ''), cpf = String(ent.cpf || '').replace(/\D/g, ''), nome = soLetras(ent.nome);
+  if (cep.length !== 8 || (!cpf && !nome)) return null;
+  if (!lista.pagina) lista.pagina = await chamarSuperFrete(env, 'GET', '/api/v0/me/orders?per_page=100&sort_by=updated_at&order=desc').catch(() => ({}));
+  const desde = Date.parse(p.pago_em || p.criado_em) || 0;
+  const achadas = (Array.isArray(lista.pagina && lista.pagina.data) ? lista.pagina.data : []).filter(o => {
+    if (!o || !o.order_id || o.status === 'canceled' || String(o.order_id) === String(p.superfrete_id)) return false;
+    const to = o.to || {};
+    if (String(to.postal_code || '').replace(/\D/g, '') !== cep) return false;
+    if ((Date.parse(o.created_at) || 0) < desde) return false;
+    const doc = String(to.document || '').replace(/\D/g, '');
+    return (cpf && doc === cpf) || (nome && soLetras(to.name) === nome);
+  });
+  return achadas.length === 1 ? String(achadas[0].order_id).slice(0, 80) : null;
+}
+// liga a etiqueta ao pedido (se ela ainda não estiver em outro pedido) e tira o aviso de etiqueta cancelada.
+// trocarRastreio: o código e o link que estavam no pedido eram da etiqueta cancelada; a rodada grava os da nova.
+async function ligarEtiqueta(env, pedidoId, sfId, trocarRastreio) {
   const outro = await env.DB.prepare('SELECT id FROM pedidos WHERE superfrete_id = ?1 AND id <> ?2').bind(sfId, pedidoId).first();
   if (outro) return false;
-  await env.DB.prepare('UPDATE pedidos SET superfrete_id = ?2, superfrete_erro = NULL WHERE id = ?1').bind(pedidoId, sfId).run();
+  await env.DB.prepare(
+    `UPDATE pedidos SET superfrete_id = ?2, superfrete_erro = NULL,
+       rastreio_codigo = CASE WHEN ?3 = 1 THEN NULL ELSE rastreio_codigo END, rastreio_url = CASE WHEN ?3 = 1 THEN NULL ELSE rastreio_url END
+     WHERE id = ?1`
+  ).bind(pedidoId, sfId, trocarRastreio ? 1 : 0).run();
   return true;
 }
-// pedidos pagos com código de rastreio, mas sem etiqueta ligada (ou com a do site cancelada): até 3 por rodada
+// pedidos pagos sem etiqueta ligada (com código de rastreio digitado) ou com a etiqueta do site cancelada: até 3 por rodada
 async function religarEtiquetas(env, desde) {
   const { results } = await env.DB.prepare(
-    `SELECT id, rastreio_codigo FROM pedidos WHERE status LIKE 'aprovado%' AND COALESCE(status_envio, 'aguardando') <> 'entregue'
-       AND COALESCE(rastreio_codigo, '') <> '' AND (superfrete_id IS NULL OR superfrete_erro = ?2) AND COALESCE(pago_em, criado_em) >= ?1
+    `SELECT id, rastreio_codigo, entrega, pago_em, criado_em, superfrete_id, superfrete_erro FROM pedidos
+     WHERE status LIKE 'aprovado%' AND COALESCE(status_envio, 'aguardando') <> 'entregue' AND COALESCE(pago_em, criado_em) >= ?1
+       AND ((superfrete_id IS NULL AND COALESCE(rastreio_codigo, '') <> '') OR superfrete_erro = ?2)
      ORDER BY COALESCE(superfrete_conferido_em, ''), criado_em LIMIT 3`
   ).bind(desde, CANCELADA_SF).all();
   const lista = {};
   for (const p of results || []) {
     try {
-      const sfId = await acharEtiquetaPeloRastreio(env, p.rastreio_codigo, lista);
-      if (!(sfId && await ligarEtiqueta(env, p.id, sfId)))
-        await env.DB.prepare('UPDATE pedidos SET superfrete_conferido_em = ?2 WHERE id = ?1').bind(p.id, new Date().toISOString()).run();
+      let sfId = p.rastreio_codigo ? await acharEtiquetaPeloRastreio(env, p.rastreio_codigo, lista) : null;
+      let ligou = !!(sfId && await ligarEtiqueta(env, p.id, sfId, false));
+      if (!ligou && p.superfrete_erro === CANCELADA_SF) {
+        sfId = await acharEtiquetaPeloDestinatario(env, p, lista);
+        ligou = !!(sfId && await ligarEtiqueta(env, p.id, sfId, true));
+      }
+      if (!ligou) await env.DB.prepare('UPDATE pedidos SET superfrete_conferido_em = ?2 WHERE id = ?1').bind(p.id, new Date().toISOString()).run();
     } catch (e) { console.error('ligar etiqueta', p.id, e.message); }
   }
 }
