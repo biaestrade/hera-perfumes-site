@@ -2120,10 +2120,49 @@ async function emailPedidoEnviado(env, id, origem) {
   } catch (e) { await solta(); throw e; }
 }
 
-// conferência de 30 em 30 minutos: até 15 pedidos pagos (plano gratuito: poucas chamadas por rodada) ainda não entregues, primeiro os conferidos há mais tempo
+// Etiqueta feita à mão na SuperFrete (ou a do site cancelada e refeita lá): acha pelo código de rastreio na lista
+// de pedidos da conta e devolve o id dela. "lista" guarda a página dos 100 mais recentes para a rodada inteira.
+async function acharEtiquetaPeloRastreio(env, codigo, lista) {
+  const cod = String(codigo || '').trim().toUpperCase();
+  if (!cod) return null;
+  const acha = r => (r && Array.isArray(r.data) ? r.data : []).find(o => o && o.status !== 'canceled' && String(o.tracking || '').trim().toUpperCase() === cod);
+  let o = acha(await chamarSuperFrete(env, 'GET', `/api/v0/me/orders?q=${encodeURIComponent(cod)}&per_page=20`).catch(() => null));
+  if (!o && lista) {
+    if (!lista.pagina) lista.pagina = await chamarSuperFrete(env, 'GET', '/api/v0/me/orders?per_page=100&sort_by=updated_at&order=desc').catch(() => ({}));
+    o = acha(lista.pagina);
+  }
+  return o && o.order_id ? String(o.order_id).slice(0, 80) : null;
+}
+// liga a etiqueta ao pedido (se ela ainda não estiver em outro pedido) e tira o aviso de etiqueta cancelada
+async function ligarEtiqueta(env, pedidoId, sfId) {
+  const outro = await env.DB.prepare('SELECT id FROM pedidos WHERE superfrete_id = ?1 AND id <> ?2').bind(sfId, pedidoId).first();
+  if (outro) return false;
+  await env.DB.prepare('UPDATE pedidos SET superfrete_id = ?2, superfrete_erro = NULL WHERE id = ?1').bind(pedidoId, sfId).run();
+  return true;
+}
+// pedidos pagos com código de rastreio, mas sem etiqueta ligada (ou com a do site cancelada): até 3 por rodada
+async function religarEtiquetas(env, desde) {
+  const { results } = await env.DB.prepare(
+    `SELECT id, rastreio_codigo FROM pedidos WHERE status LIKE 'aprovado%' AND COALESCE(status_envio, 'aguardando') <> 'entregue'
+       AND COALESCE(rastreio_codigo, '') <> '' AND (superfrete_id IS NULL OR superfrete_erro = ?2) AND COALESCE(pago_em, criado_em) >= ?1
+     ORDER BY COALESCE(superfrete_conferido_em, ''), criado_em LIMIT 3`
+  ).bind(desde, CANCELADA_SF).all();
+  const lista = {};
+  for (const p of results || []) {
+    try {
+      const sfId = await acharEtiquetaPeloRastreio(env, p.rastreio_codigo, lista);
+      if (!(sfId && await ligarEtiqueta(env, p.id, sfId)))
+        await env.DB.prepare('UPDATE pedidos SET superfrete_conferido_em = ?2 WHERE id = ?1').bind(p.id, new Date().toISOString()).run();
+    } catch (e) { console.error('ligar etiqueta', p.id, e.message); }
+  }
+}
+
+// conferência de 30 em 30 minutos: até 15 pedidos pagos ainda não entregues (plano gratuito: poucas chamadas por rodada),
+// primeiro os conferidos há mais tempo; antes, liga as etiquetas feitas à mão pelo código de rastreio
 async function rodadaRastreio(env) {
   if (!env.SUPERFRETE_TOKEN) return false;
   const desde = new Date(Date.now() - 60 * 86400_000).toISOString();
+  await religarEtiquetas(env, desde).catch(e => console.error('ligar etiquetas', e && e.message));
   const { results } = await env.DB.prepare(
     `SELECT * FROM pedidos WHERE superfrete_id IS NOT NULL AND status LIKE 'aprovado%' AND COALESCE(status_envio, 'aguardando') <> 'entregue'
        AND COALESCE(superfrete_erro, '') <> ?2 AND COALESCE(pago_em, criado_em) >= ?1
@@ -2176,9 +2215,18 @@ async function webhookSuperFrete(request, env, ctx) {
   const d = ev && ev.data;
   const sfId = d ? String(d.id || d.order_id || '').slice(0, 80) : '';
   if (!sfId) return new Response('ok');
-  const p = await env.DB.prepare(
+  let p = await env.DB.prepare(
     "SELECT * FROM pedidos WHERE superfrete_id = ?1 AND status LIKE 'aprovado%' AND COALESCE(status_envio, 'aguardando') <> 'entregue'"
   ).bind(sfId).first();
+  // etiqueta feita à mão na SuperFrete: liga ao pedido que tem o mesmo código de rastreio
+  const codigo = String(d.tracking || '').trim();
+  if (!p && codigo) {
+    const q = await env.DB.prepare(
+      `SELECT * FROM pedidos WHERE UPPER(rastreio_codigo) = UPPER(?1) AND status LIKE 'aprovado%' AND COALESCE(status_envio, 'aguardando') <> 'entregue'
+         AND (superfrete_id IS NULL OR superfrete_erro = ?2) LIMIT 1`
+    ).bind(codigo, CANCELADA_SF).first();
+    if (q && await ligarEtiqueta(env, q.id, sfId)) p = { ...q, superfrete_id: sfId, superfrete_erro: null };
+  }
   if (!p) return new Response('ok'); // etiqueta feita fora do site, pedido já entregue ou não pago
   if (await aplicarStatusSuperFrete(env, p, d, ctx)) {
     // o Painel move o cartão sozinho: manda o hera-site-dados.json logo (no máximo 1 vez por minuto)
