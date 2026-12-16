@@ -152,10 +152,16 @@ function lerCuponsPainel() {
 }
 
 // Arquivo hera-representantes.json (o Painel grava): {"atualizado_em": ISO, "representantes": [...]}.
-// Com mais de um arquivo, vale o de "atualizado_em" mais recente. Sem arquivo ou sem leitura: null
-// (o site então monta os representantes a partir do campo "representante" dos cupons).
+// 1º procura na pasta "Hera › Site" (onde o Painel grava) e usa o modificado por último. Reserva (nada na pasta):
+// a leitura antiga, na pasta do hera-site-dados.json ou no Drive todo, onde vale o de "atualizado_em" mais recente.
+// Sem arquivo ou sem leitura: null (o site então monta os representantes a partir do campo "representante" dos cupons).
 const REPRESENTANTES_ARQUIVO = 'hera-representantes.json';
 function lerRepresentantesPainel() {
+  try {
+    const f = maisRecenteNaPasta(REPRESENTANTES_ARQUIVO);
+    const j = f ? lerJson(f) : null;
+    if (j && Array.isArray(j.representantes)) return j.representantes;
+  } catch (err) { /* sem acesso à pasta: segue para a leitura antiga */ }
   try {
     let melhor = null;
     arquivosDoPainel(REPRESENTANTES_ARQUIVO).forEach(function (f) {
