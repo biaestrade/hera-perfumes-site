@@ -1037,6 +1037,16 @@ body.modo-campanha .gaveta a{color:#F5EBCA;border-bottom-color:rgba(243,223,134,
 #p-arquetipos .card .btn-lista svg{stroke:#3B0B18}
 #p-arquetipos .ph.tem-foto{background:radial-gradient(85% 75% at 50% 58%,#EDE4D4 0%,#E6DAC6 60%,#DCCDB4 100%)}
 #p-arquetipos .ph.tem-foto img{mix-blend-mode:multiply}
+/* pena dourada no topo e marca d'água */
+body.modo-campanha .topo .marca img{content:url(assets/campanha/pena-dourada.svg)}
+body.modo-campanha .topo .nome b,body.modo-campanha .topo .nome small{background:linear-gradient(100deg,#B88F3F 0%,#F3DF86 35%,#C9A24F 60%,#F7E7A9 85%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:#E9CF7A}
+#p-arquetipos{position:relative;overflow:hidden}
+.cp-arq{position:relative}
+.cp-arq::before,#p-arquetipos::after{content:"";position:absolute;pointer-events:none;z-index:0;background:url(assets/campanha/pena-marca-dagua.svg) center/contain no-repeat;opacity:.055}
+.cp-arq::before{width:340px;height:584px;right:-120px;top:10px;transform:rotate(14deg)}
+#p-arquetipos::after{width:300px;height:515px;left:-110px;bottom:180px;transform:rotate(-12deg)}
+.cp-arq > .cp-wrap,.cp-caixas,.cp-condicoes{position:relative;z-index:1}
+@media (min-width:700px){.cp-arq::before{width:480px;height:824px;right:-140px;top:-40px}#p-arquetipos::after{width:420px;height:720px;left:-120px;bottom:120px}}
 .cp-caixas{display:grid;grid-template-columns:1fr;gap:24px;padding-top:8px;padding-bottom:48px}
 .cp-cx{border:1px solid rgba(243,223,134,.35);border-radius:18px;padding:26px 22px;background:rgba(255,255,255,.03)}
 .cp-cx h2{font-family:Marcellus,serif;font-weight:400;font-size:26px;color:#F5EBCA;margin:8px 0 10px}
