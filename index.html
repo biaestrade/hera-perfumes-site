@@ -2023,7 +2023,6 @@ function selos(p){
   var s = [];
   if (offPct(p)) s.push('<span class="etq etq-off">-' + offPct(p) + '%</span>');
   if (p.esgotado === true) s.push('<span class="etq etq-esgotado">Esgotado</span>');
-  else if (p.estoque > 0) s.push('<span class="etq etq-pronta">Pronta entrega</span>');
   if (p.tipo === 'cofre') s.push('<span class="etq etq-cofre">Kit para presente</span>');
   return s.length ? '<span class="etqs">' + s.join('') + '</span>' : '';
 }
@@ -2192,7 +2191,7 @@ function mostrarProduto(id){
   document.getElementById('pr-preco').innerHTML = DESCONTO_PIX && p.preco > 0 ? brl(precoPix(p.preco)) + ' <small class="pr-no-pix">no Pix (' + DESCONTO_PIX + '% off)</small>' : brl(p.preco);
   document.getElementById('pr-pix').innerHTML = p.preco > 0 ? (DESCONTO_PIX ? 'ou <b>' + brl(p.preco) + '</b> no cartão, em até 3x sem juros' : 'Pix ou até 3x sem juros no cartão') + (DESCONTO_WHATSAPP ? ' · ou ' + DESCONTO_WHATSAPP + '% off no Pix pedindo pelo WhatsApp' : '') : '';
   document.getElementById('pr-de').innerHTML = offPct(p) ? 'De <s>' + brl(p.preco_de) + '</s> <span class="etq etq-off">-' + offPct(p) + '%</span>' : '';
-  document.getElementById('pr-outros').innerHTML = (p.esgotado === true ? '<span class="etq etq-esgotado">Esgotado</span> ' : (p.estoque > 0 ? '<span class="etq etq-pronta">Pronta entrega</span> ' : '')) + (p.tipo === 'cofre' ? '<b>No kit:</b> ' + esc(p.composicao || '') : '');
+  document.getElementById('pr-outros').innerHTML = (p.esgotado === true ? '<span class="etq etq-esgotado">Esgotado</span> ' : '') + (p.tipo === 'cofre' ? '<b>No kit:</b> ' + esc(p.composicao || '') : '');
   document.getElementById('pr-conc').textContent = p.tipo === 'cofre' ? 'Kit' : p.conc;
   document.getElementById('pr-vol').textContent = p.tipo === 'cofre' ? (p.composicao || 'Consultar') : (p.vol || 'Consultar');
   var nos = p.perfumistas || [];
