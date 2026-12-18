@@ -975,6 +975,18 @@ nav.menu a.link-conta{background-image:none}
 .news-mel{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
 #news-msg{font-size:13px;min-height:1em}
 #news-msg.erro{color:#a1122f}#news-msg.ok{color:#1f6b3a}
+
+/* ---- página dos arquétipos (campanha) ---- */
+.arq-topo{text-align:center;padding-bottom:28px}
+.arq-topo h1{font-size:40px;margin:10px auto 14px;max-width:720px}
+.arq-sub{max-width:560px;margin:0 auto 14px}
+.arq-selo{font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--carmim);font-weight:600}
+.arq-item .arq-nome{display:block;font-family:Marcellus,serif;font-size:22px;color:var(--bordo);margin:0 0 10px;text-align:center}
+.arq-cx{padding:24px}
+.arq-cx h2{font-size:24px;margin:6px 0 8px}
+.arq-cx .btn{margin-top:14px}
+.arq-condicoes ul{padding-left:18px;font-size:14px;line-height:1.7}
+@media (max-width:700px){.arq-topo h1{font-size:30px}.arq-caixas{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -1200,6 +1212,47 @@ nav.menu a.link-conta{background-image:none}
 </div>
 
 <!-- ============ ORIGINALIDADE ============ -->
+<!-- ============ ARQUÉTIPOS (campanha fim de ano 2026) ============ -->
+<div class="pagina" id="p-arquetipos">
+  <div class="wrap">
+    <section class="bloco arq-topo">
+      <p class="eyebrow">Perfumaria de grife</p>
+      <h1>Como você quer ser lembrado?</h1>
+      <p class="muted arq-sub">Evodiá, em grego, é a boa fragrância. É o que a Hera deseja para você: a sua fragrância, a sua boa jornada.</p>
+      <p class="arq-selo">Produtos originais · em até 12x no cartão</p>
+    </section>
+    <section class="bloco" style="padding-top:0">
+      <div class="grade arq-grade" id="grade-arquetipos"></div>
+    </section>
+    <section class="bloco" style="padding-top:0">
+      <div class="duas arq-caixas">
+        <div class="caixa arq-cx">
+          <p class="eyebrow">Consultoria olfativa gratuita</p>
+          <h2>Ficou com dúvida?</h2>
+          <p class="muted">Conte como você é, ou como é quem vai ganhar o perfume, e a gente indica a fragrância certa.</p>
+          <a class="btn btn-wa" target="_blank" rel="noopener" href="https://wa.me/5511913184495?text=Ol%C3%A1!%20Vim%20pelo%20v%C3%ADdeo%20%22Como%20voc%C3%AA%20quer%20ser%20lembrado%3F%22%20e%20quero%20a%20consultoria%20olfativa." data-arq-wa>Falar no WhatsApp</a>
+        </div>
+        <div class="caixa arq-cx">
+          <p class="eyebrow">Cupom</p>
+          <h2>LEMBRADO20HERA</h2>
+          <p class="muted">R$ 20 de desconto no site. Digite o cupom no carrinho, antes de pagar.</p>
+          <a class="btn btn-claro" href="#carrinho" style="background:var(--bordo);color:var(--off)">Ir para o carrinho</a>
+        </div>
+      </div>
+    </section>
+    <section class="bloco arq-condicoes" style="padding-top:0;padding-bottom:64px">
+      <h3>Condições</h3>
+      <ul class="muted">
+        <li>Preços válidos enquanto durarem os estoques.</li>
+        <li>Cartão de crédito em até 3x sem juros. De 4x a 12x, com os juros do cartão pagos pelo cliente, mostrados antes de pagar.</li>
+        <li>Pix com 5% de desconto nos perfumes.</li>
+        <li>Cupom LEMBRADO20HERA: R$ 20 de desconto em compras feitas no site.</li>
+        <li>Todos os perfumes são originais. Veja <a href="#hera/do-mito-ao-fato">como comprovamos</a>.</li>
+      </ul>
+    </section>
+  </div>
+</div>
+
 <!-- ============ COMO COMPRAR ============ -->
 <div class="pagina" id="p-como-comprar">
   <div class="wrap">
@@ -1218,7 +1271,7 @@ nav.menu a.link-conta{background-image:none}
             <h2 style="font-size:24px;margin-bottom:12px">Pagamento</h2>
             <div class="duas">
               <div class="caixa" style="padding:16px"><b>Pix</b><p class="muted" style="font-size:13px">À vista, com 5% off nos perfumes. Aprovação na hora</p></div>
-              <div class="caixa" style="padding:16px"><b>Cartão</b><p class="muted" style="font-size:13px">Em até 3x sem juros (4x a 8x com juros)</p></div>
+              <div class="caixa" style="padding:16px"><b>Cartão</b><p class="muted" style="font-size:13px">Em até 3x sem juros (4x a 12x com juros)</p></div>
             </div>
           </div>
           <div>
@@ -1298,7 +1351,7 @@ nav.menu a.link-conta{background-image:none}
       </nav>
       <div class="pol-secao" id="pol-pagamento"><h2>Pagamento</h2>
         <p>O pagamento é feito pelo Mercado Pago, em ambiente seguro. Aceitamos Pix e cartão de crédito. Os dados do seu cartão não passam pelo nosso site.</p>
-        <p>Pix com 5% de desconto, ou cartão de crédito em até 3x sem juros. De 4x a 8x, com os juros do cartão pagos pelo cliente.</p>
+        <p>Pix com 5% de desconto, ou cartão de crédito em até 3x sem juros. De 4x a 12x, com os juros do cartão pagos pelo cliente.</p>
         <p>O pedido é confirmado assim que o Mercado Pago aprova o pagamento. Pix costuma ser aprovado na hora.</p></div>
       <div class="pol-secao" id="pol-descontos"><h2>Descontos e códigos promocionais</h2>
         <p>Todo o site está com descontos especiais na inauguração, por 30 dias ou enquanto durarem os estoques (vale também para o cupom de inauguração). O preço "De" é o preço médio de mercado, e o "Por" é o preço Hera.</p>
@@ -1324,6 +1377,7 @@ nav.menu a.link-conta{background-image:none}
           <li><strong>Carrinho:</strong> se você estiver conectada na sua conta, guardamos os perfumes do seu carrinho para ele aparecer em qualquer aparelho e para a Hera poder lembrar você de uma compra que ficou pela metade.</li>
           <li><strong>Visitas ao site:</strong> contamos as visitas de forma anônima (Cloudflare Web Analytics), sem cookies e sem identificar quem você é.</li>
           <li><strong>Cookies do Google Analytics:</strong> se você aceitar no aviso de cookies, usamos o Google Analytics para entender como o site é usado (páginas vistas, perfumes de interesse e compras concluídas) e medir nossos anúncios. O Google recebe esses dados de forma estatística, sem seu nome, e-mail ou CPF. Se você recusar, nada é enviado e o site funciona normalmente. <button type="button" class="link-cookies" data-cookies-prefs>Mudar minha escolha de cookies</button></li>
+          <li><strong>Cookies da Meta (pixel):</strong> se você aceitar no aviso de cookies, o pixel da Meta registra visitas, perfumes vistos, itens colocados no carrinho e compras concluídas, para medir e melhorar os nossos anúncios no Facebook e no Instagram. Você pode mudar a sua escolha a qualquer momento nas preferências de cookies.</li>
           <li><strong>Promoções:</strong> só enviamos novidades e ofertas se você marcar que aceita. Dá para sair da lista a qualquer momento.</li>
         </ul>
         <p><strong>Com quem compartilhamos</strong></p>
@@ -1553,7 +1607,7 @@ nav.menu a.link-conta{background-image:none}
     <div class="bloco-online" id="sel-online">
       <div class="tot tot-pix"><span>No Pix<em id="sel-pix-pct">5% OFF</em></span><b id="sel-total-pix"></b></div>
       <div class="tot tot-cartao"><span>No cartão</span><b id="sel-total-online"></b></div>
-      <small class="juros-cartao">em até 3x sem juros · de 4x a 8x com os juros do cartão</small>
+      <small class="juros-cartao">em até 3x sem juros · de 4x a 12x com os juros do cartão</small>
       <small id="sel-detalhe-online"></small>
       <button type="button" class="btn btn-pagar" id="sel-pagar"><svg viewBox="0 0 24 24" aria-hidden="true" style="width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Finalizar compra</button>
       <small id="sel-pagar-msg" aria-live="polite" style="margin:8px 0 0"></small>
@@ -1923,7 +1977,23 @@ function render(id, lista, comBotao){
   document.getElementById(id).innerHTML = lista.map(function(p){return card(p, comBotao);}).join('');
 }
 
-function montaDestaques(){ render('grade-destaques', PERFUMES.filter(function(p){return p.destaque;}), false); }
+function montaDestaques(){ render('grade-destaques', PERFUMES.filter(function(p){return p.destaque;}), false); montaArquetipos(); }
+/* ---- página #arquetipos (campanha fim de ano 2026): mesma ordem do vídeo ---- */
+var ARQUETIPOS = [
+  ['A ousada', '6d3apso22g8oq2jri9bf'],          // JPG Scandal EDP
+  ['O conquistador', 'dl-tes-92'],               // Versace Eros EDT 100 ml — CONFERIR se é o frasco do vídeo
+  ['A sedutora', 'dl-des-115'],                  // Carolina Herrera 212 Sexy EDP
+  ['O magnético', 'dl-des-473'],                 // Versace Eros Energy EDP 200 ml
+  ['A misteriosa', 'dl-versace-crystal-noir'],   // Versace Crystal Noir EDP
+  ['O elegante', 'off-0012694']                  // CK Eternity Aromatic Essence EDP
+];
+function montaArquetipos(){
+  var el = document.getElementById('grade-arquetipos'); if (!el || !window.PERFUMES) return;
+  el.innerHTML = ARQUETIPOS.map(function(a){
+    var p = PERFUMES.filter(function(x){ return x.id === a[1]; })[0];
+    return p ? '<div class="arq-item"><span class="arq-nome">' + esc(a[0]) + '</span>' + card(p, true) + '</div>' : '';
+  }).join('');
+}
 
 /* ---- famílias olfativas: as 7 da categorização do Fernando, com as mesmas cores do Painel ---- */
 var FAMILIAS = [
@@ -2104,7 +2174,7 @@ function rota(){
   if ((partes[0] || 'inicio') !== 'carrinho') devolveResumo();
   var pagina = partes[0] || 'inicio';
   if (!document.getElementById('p-' + pagina)) pagina = 'inicio';
-  if (pagina === 'produto') mostrarProduto(partes[1]); else if (pagina === 'pagamento') mostrarPagamento(partes[1]); else if (pagina === 'minha-conta') mostrarConta(partes); else if (pagina === 'carrinho') mostrarCarrinho(); else document.title = 'Hera Perfumes — Perfumaria de grife';
+  if (pagina === 'produto') mostrarProduto(partes[1]); else if (pagina === 'pagamento') mostrarPagamento(partes[1]); else if (pagina === 'minha-conta') mostrarConta(partes); else if (pagina === 'carrinho') mostrarCarrinho(); else if (pagina === 'arquetipos') document.title = 'Como você quer ser lembrado? — Hera Perfumes'; else document.title = 'Hera Perfumes — Perfumaria de grife';
   document.querySelectorAll('.pagina').forEach(function(el){el.classList.toggle('ativa', el.id === 'p-' + pagina);});
   document.querySelectorAll('nav.menu a[href^="#"], nav.menu a[data-pag]').forEach(function(a){
     if ((a.dataset.pag ? '#' + a.dataset.pag : a.getAttribute('href')) === '#' + pagina) a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current');
@@ -2212,17 +2282,36 @@ function gaCarrega(){
   gtag('js', new Date()); gtag('config', GA_ID, {send_page_view:false});
   gaPagina();
 }
-function gaEv(nome, dados){ if (GA_ON) gtag('event', nome, dados || {}); }
+function gaEv(nome, dados){ if (GA_ON) gtag('event', nome, dados || {}); pxEv(nome, dados || {}); }
+/* ---- Pixel da Meta (anúncios no Facebook e Instagram) ----
+   META_PIXEL_ID: o número do pixel (Gerenciador de Eventos da Meta). Vazio = desligado.
+   Como o Google Analytics, só carrega depois que a pessoa aceita os cookies (LGPD). */
+var META_PIXEL_ID = '';
+var PX_ON = false;
+var PX_MAPA = {page_view:'PageView', view_item:'ViewContent', add_to_cart:'AddToCart', begin_checkout:'InitiateCheckout', purchase:'Purchase'};
+function pxCarrega(){
+  if (PX_ON || !META_PIXEL_ID || window.HERA_PREVIA) return; PX_ON = true;
+  !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');
+  fbq('init', META_PIXEL_ID); fbq('track', 'PageView');
+}
+function pxEv(nome, d){
+  if (!PX_ON || !PX_MAPA[nome] || nome === 'page_view') { if (PX_ON && nome === 'page_view') fbq('track', 'PageView'); return; }
+  var itens = d.items || [];
+  var dados = {currency: d.currency || 'BRL', value: Number(d.value) || 0, content_type: 'product',
+    content_ids: itens.map(function(i){ return i.item_id; }), contents: itens.map(function(i){ return {id: i.item_id, quantity: i.quantity || 1}; })};
+  if (nome === 'purchase' && d.transaction_id) fbq('track', 'Purchase', dados, {eventID: 'pedido-' + d.transaction_id}); else fbq('track', PX_MAPA[nome], dados);
+}
 function gaPagina(){ gaEv('page_view', {page_location: location.href, page_path: '/' + (location.hash || '#inicio').slice(1), page_title: document.title}); }
 function gaItem(p, q){ return {item_id: p.id, item_name: p.marca + ' ' + p.nome, item_brand: p.marca, item_category: p.familia_hera || '', item_variant: p.conc || '', price: p.preco, quantity: q || 1}; }
 function gaAviso(){
   if (!GA_ID || gaEscolha()) return;
   var d = document.createElement('div'); d.className = 'aviso-cookies'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Aviso de cookies');
-  d.innerHTML = '<p>Usamos cookies do Google Analytics para entender como o site é usado e melhorar a sua experiência. <a href="#politica/privacidade">Saiba mais</a></p><div><button type="button" data-ck="recusado">Recusar</button><button type="button" data-ck="aceito" class="ck-ok">Aceitar</button></div>';
-  d.addEventListener('click', function(e){ var b = e.target.closest('[data-ck]'); if (!b) return; try { localStorage.setItem('hera_cookies', b.dataset.ck); } catch(x) {} d.remove(); if (b.dataset.ck === 'aceito') gaCarrega(); else if (GA_ON) { gtag('consent', 'update', {analytics_storage:'denied', ad_storage:'denied', ad_user_data:'denied', ad_personalization:'denied'}); GA_ON = false; } });
+  d.innerHTML = '<p>Usamos cookies do Google Analytics e da Meta (Facebook e Instagram) para entender como o site é usado e melhorar a sua experiência. <a href="#politica/privacidade">Saiba mais</a></p><div><button type="button" data-ck="recusado">Recusar</button><button type="button" data-ck="aceito" class="ck-ok">Aceitar</button></div>';
+  d.addEventListener('click', function(e){ var b = e.target.closest('[data-ck]'); if (!b) return; try { localStorage.setItem('hera_cookies', b.dataset.ck); } catch(x) {} d.remove(); if (b.dataset.ck === 'aceito') { gaCarrega(); pxCarrega(); } else if (GA_ON) { gtag('consent', 'update', {analytics_storage:'denied', ad_storage:'denied', ad_user_data:'denied', ad_personalization:'denied'}); GA_ON = false; } });
   document.body.appendChild(d);
 }
 if (GA_ID && gaEscolha() === 'aceito') gaCarrega();
+if (gaEscolha() === 'aceito') pxCarrega();
 document.addEventListener('click', function(e){ if (!e.target.closest('[data-cookies-prefs]')) return; try { localStorage.removeItem('hera_cookies'); } catch(x) {} var v = document.querySelector('.aviso-cookies'); if (v) v.remove(); gaAviso(); });
 window.addEventListener('hashchange', function(){ setTimeout(gaPagina, 50); });
 
@@ -2674,7 +2763,7 @@ function rotulosPagar(temPix,totPix,tot){
   bp.hidden=!temPix; bp.disabled=false; bc.disabled=false;
   bc.classList.toggle('btn-cartao',!!temPix); // sem Pix separado, o botão do Mercado Pago é o principal
   bp.innerHTML='Pagar com Pix · '+esc(totPix)+'<small>'+DESCONTO_PIX+'% off nos perfumes · aprovado na hora</small>';
-  bc.innerHTML=temPix?'Pagar com cartão · '+esc(tot)+'<small>até 3x sem juros · 4x a 8x com juros do cartão</small>':'Ir para o pagamento · '+esc(tot)+'<small>Pix ou cartão em até 3x sem juros</small>';
+  bc.innerHTML=temPix?'Pagar com cartão · '+esc(tot)+'<small>até 3x sem juros · 4x a 12x com juros do cartão</small>':'Ir para o pagamento · '+esc(tot)+'<small>Pix ou cartão em até 3x sem juros</small>';
 }
 function fechaConfirmacao(){ document.getElementById('conf').hidden=true; document.getElementById('conf-fundo').hidden=true; }
 document.getElementById('conf-fechar').addEventListener('click',fechaConfirmacao);
