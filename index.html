@@ -1000,18 +1000,18 @@ body.modo-campanha .topo .nome b,body.modo-campanha .topo .nome small{color:#F5E
 body.modo-campanha .abre-lista{color:#F5EBCA}
 body.modo-campanha .abre-lista svg{stroke:#F5EBCA}
 #p-arquetipos{background:#3B0B18;color:#F5EBCA;font-family:Montserrat,var(--sans)}
-.cp-wrap{max-width:1120px;margin:0 auto;padding:0 20px}
-.cp-hero{min-height:calc(100svh - 72px);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:48px 24px 40px;
-  background:radial-gradient(120% 70% at 50% 0%,rgba(136,7,43,.55),rgba(59,11,24,0) 70%)}
+.cp-wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+.cp-hero{min-height:min(720px,calc(100svh - 72px));display:flex;flex-direction:column;align-items:center;justify-content:flex-start;text-align:center;padding:26px 16px 28px;
+  background:linear-gradient(180deg,rgba(59,11,24,.94) 0%,rgba(59,11,24,.78) 34%,rgba(59,11,24,.18) 60%,rgba(59,11,24,.25) 82%,#3B0B18 100%),url(assets/campanha/hero-frascos-fumaca.webp) 62% 100%/cover no-repeat}
 .cp-eyebrow{font-size:11px;letter-spacing:3px;text-transform:uppercase;color:#F3DF86;font-weight:500;margin:0}
-.cp-hero h1{font-family:Marcellus,serif;font-weight:400;font-size:36px;line-height:1.15;color:#F5EBCA;margin:18px auto 0;max-width:none}
+.cp-hero h1{font-family:Marcellus,serif;font-weight:400;font-size:36px;line-height:1.15;color:#F5EBCA;margin:12px auto 0;max-width:none;text-shadow:0 2px 18px rgba(30,4,12,.5)}
 .cp-hero h1 em{font-style:normal;color:#F3DF86;display:block}
-.cp-linha{display:block;width:120px;height:1px;background:#F3DF86;margin:26px auto;transform-origin:center}
-.cp-sub{max-width:30em;margin:0 auto;font-size:15px;line-height:1.7;color:rgba(245,235,202,.86)}
-.cp-selo{margin:22px 0 0;font-size:12px;letter-spacing:2.4px;text-transform:uppercase;color:#F3DF86;font-weight:600}
-.cp-desce{margin-top:40px;color:#F5EBCA;text-decoration:none;font-size:13px;letter-spacing:1.5px;border-bottom:1px solid rgba(243,223,134,.5);padding-bottom:4px}
-.cp-arq{padding:24px 0 40px}
-#p-arquetipos .arq-grade{gap:34px 14px}
+.cp-linha{display:block;width:120px;height:1px;background:#F3DF86;margin:16px auto;transform-origin:center}
+.cp-sub{max-width:30em;margin:0 auto;font-size:15px;line-height:1.6;color:rgba(245,235,202,.92);text-shadow:0 1px 10px rgba(30,4,12,.6)}
+.cp-selo{margin:14px 0 0;font-size:12px;letter-spacing:2.4px;text-transform:uppercase;color:#F3DF86;font-weight:600}
+.cp-desce{margin-top:auto;color:#F5EBCA;text-decoration:none;font-size:13px;letter-spacing:1.5px;border-bottom:1px solid rgba(243,223,134,.6);padding-bottom:4px;background:rgba(59,11,24,.55);padding:8px 14px;border-radius:20px}
+.cp-arq{padding:20px 0 32px}
+#p-arquetipos .arq-grade{gap:28px 12px}
 #p-arquetipos .arq-nome{display:block;white-space:nowrap;font-family:Marcellus,serif;font-size:21px;color:#F3DF86;text-align:center;margin:0 0 12px;letter-spacing:.3px}
 #p-arquetipos .card .marca-p{color:rgba(243,223,134,.85)}
 #p-arquetipos .card .nome-p{color:#F5EBCA}
@@ -1034,6 +1034,14 @@ body.modo-campanha .abre-lista svg{stroke:#F5EBCA}
 .cp-assina{margin:28px 0 0;font-size:12px;color:rgba(245,235,202,.55)}
 .cp-assina a{color:rgba(245,235,202,.75)}
 @media (min-width:700px){
+  .cp-hero{padding:56px 48px 40px;min-height:min(640px,calc(100svh - 72px));align-items:flex-start;text-align:left;
+    background:linear-gradient(90deg,rgba(59,11,24,.96) 0%,rgba(59,11,24,.86) 34%,rgba(59,11,24,.25) 62%,rgba(59,11,24,.05) 100%),linear-gradient(180deg,rgba(59,11,24,0) 70%,#3B0B18 100%),url(assets/campanha/hero-frascos-fumaca-largo.webp) 100% 60%/cover no-repeat}
+  .cp-hero h1,.cp-sub{margin-left:0;max-width:11em}
+  .cp-sub{max-width:28em}
+  .cp-linha{margin-left:0;transform-origin:left}
+  .cp-desce{margin-top:36px}
+  .cp-hero-in{max-width:1240px;width:100%;margin:0 auto}
+  .cp-wrap{padding:0 32px}
   .cp-hero h1{font-size:60px}
   .cp-sub{font-size:17px}
   #p-arquetipos .arq-grade{gap:48px 28px}
