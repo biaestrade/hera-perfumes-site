@@ -2290,7 +2290,7 @@ menuBtn.addEventListener('click', function(){
 });
 
 function rota(){
-  var h = (location.hash || '#inicio').slice(1);
+  var h = (location.hash || (/^\/arquetipos\/?$/.test(location.pathname) ? '#arquetipos' : '#inicio')).slice(1);
   var partes = h.split('/');
   if (partes[0] === 'quem-somos') partes = ['hera'];                          // endereços antigos
   if (partes[0] === 'originalidade') partes = ['hera', 'do-mito-ao-fato'];
