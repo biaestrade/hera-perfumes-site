@@ -807,7 +807,7 @@ async function criarPagamento(request, env, corpo, emailCliente, perfil, visitan
 
 /* ------------------------------------------------------- compra sem conta */
 
-// Limites: por IP, 12 pedidos em 1 hora; por CPF, 6 em 1 hora (cada clique em "Pagar" conta como tentativa).
+// Limites: por IP, 12 pedidos em 1 hora; por CPF (ou e-mail, sem CPF), 6 em 1 hora (cada clique em "Pagar" conta como tentativa).
 const VISITANTE_MAX_IP = 12, VISITANTE_MAX_CPF = 6;
 async function pedidoVisitante(request, env, ctx) {
   const corpo = await lerCorpo(request);
@@ -822,7 +822,7 @@ async function pedidoVisitante(request, env, ctx) {
   if (perfil.nome.split(' ').length < 2) throw new ErroCliente('Digite seu nome completo (nome e sobrenome).');
   if (!email) throw new ErroCliente('Confira o e-mail digitado.');
   if (perfil.telefone.length < 10 || perfil.telefone.length > 11) throw new ErroCliente('Confira o celular com DDD.');
-  if (!cpfValido(perfil.cpf)) throw new ErroCliente('Confira o CPF: ele precisa ser válido para emitir a nota fiscal.');
+  if (perfil.cpf && !cpfValido(perfil.cpf)) throw new ErroCliente('Confira o CPF digitado (ou deixe o campo em branco).');
   if (perfil.cep.length !== 8) throw new ErroCliente('Confira o CEP (8 números).');
   if (!perfil.logradouro || !perfil.numero || !perfil.bairro || !perfil.cidade) throw new ErroCliente('Preencha o endereço completo: rua, número, bairro e cidade.');
   if (!UFS.includes(perfil.uf)) throw new ErroCliente('Confira o estado (UF).');
@@ -832,7 +832,7 @@ async function pedidoVisitante(request, env, ctx) {
   const agora = new Date().toISOString();
   const umaHora = new Date(Date.now() - 3600e3).toISOString();
   const ip = String(request.headers.get('CF-Connecting-IP') || '').slice(0, 64) || 'sem-ip';
-  const chaveIp = 'ip:' + ip, chaveCpf = 'cpf:' + (await hashDe('hera-cpf:' + perfil.cpf)).slice(0, 32);
+  const chaveIp = 'ip:' + ip, chaveCpf = perfil.cpf ? 'cpf:' + (await hashDe('hera-cpf:' + perfil.cpf)).slice(0, 32) : 'email:' + (await hashDe('hera-email:' + email)).slice(0, 32);
   const conta = async k => ((await env.DB.prepare('SELECT COUNT(*) AS n FROM tentativas_visitante WHERE chave = ?1 AND em > ?2').bind(k, umaHora).first()) || {}).n || 0;
   if (await conta(chaveIp) >= VISITANTE_MAX_IP || await conta(chaveCpf) >= VISITANTE_MAX_CPF)
     throw new ErroCliente('Muitas tentativas de pedido agora há pouco. Espere um pouco ou finalize pelo WhatsApp com a Hera.');
@@ -1139,7 +1139,7 @@ export async function avisarPedidoPago(env, origem, pedidoId) {
   const paraHera = env.AVISO_PEDIDO_EMAIL || 'contato@heraevodiaperfumes.com.br';
   const textoHera = `<b>${escHtml(p.id)}</b> · pago ${reais(p.valor_pago_centavos)}${p.cupom ? ' · cupom ' + escHtml(p.cupom) + ' (' + escHtml(p.representante || '') + ')' : ''}${divergente}<br><br>
     ${lista}${descLinha}${freteLinha}<br><br>
-    ${ent && ent.envio ? `<b>Envio:</b> ${escHtml(ent.envio)}${ent.prazo_dias ? ' (até ' + ent.prazo_dias + ' dias úteis)' : ''}<br>` : ''}${ent ? `<b>Entregar para:</b> ${escHtml(ent.nome)} · CPF ${escHtml(cpfFmt(ent.cpf))}<br>${escHtml(ent.endereco)}<br>
+    ${ent && ent.envio ? `<b>Envio:</b> ${escHtml(ent.envio)}${ent.prazo_dias ? ' (até ' + ent.prazo_dias + ' dias úteis)' : ''}<br>` : ''}${ent ? `<b>Entregar para:</b> ${escHtml(ent.nome)}${ent.cpf ? ' · CPF ' + escHtml(cpfFmt(ent.cpf)) : ''}<br>${escHtml(ent.endereco)}<br>
     WhatsApp: ${fone ? `<a href="https://wa.me/55${fone}">${escHtml(ent.telefone)}</a>` : '-'}` : ''}${p.email_cliente ? '<br>E-mail: ' + escHtml(p.email_cliente) : ''}`;
   if (teste || !listaAvisoVenda(env).length) await mandarEmail(env, paraHera, `Pedido pago${teste}: ${p.id} · ${reais(p.valor_pago_centavos)}`,
     moldeEmail('Pedido novo pago', textoHera, 'Abrir o painel de pedidos', site + '/admin', true));
@@ -2429,7 +2429,7 @@ async function painelAdmin(request, env) {
     try { itens = JSON.parse(p.itens).map(i => `${i.quantidade}x ${i.titulo}`).join('<br>'); } catch {}
     let ent = null; try { ent = p.entrega ? JSON.parse(p.entrega) : null; } catch {}
     const cpfFmt = c => String(c || '').replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
-    const entHtml = ent ? `<div class="ent"><b>Entregar para:</b> ${escHtml(ent.nome)} · CPF ${escHtml(cpfFmt(ent.cpf))} · WhatsApp ${escHtml(ent.telefone)}<br>${escHtml(ent.endereco)}</div>` : '';
+    const entHtml = ent ? `<div class="ent"><b>Entregar para:</b> ${escHtml(ent.nome)}${ent.cpf ? ' · CPF ' + escHtml(cpfFmt(ent.cpf)) : ''} · WhatsApp ${escHtml(ent.telefone)}<br>${escHtml(ent.endereco)}</div>` : '';
     const opc = Object.entries(ENVIO).map(([k, v]) => `<option value="${k}"${p.status_envio === k ? ' selected' : ''}>${v}</option>`).join('');
     return `<form method="post" action="/api/admin/pedido" class="ped">
       <input type="hidden" name="id" value="${escHtml(p.id)}">
@@ -2585,7 +2585,7 @@ function cpfValido(c) {
   return true;
 }
 function perfilCompleto(p) {
-  return !!(p && p.nome && p.cpf && p.telefone && p.cep && p.logradouro && p.numero && p.bairro && p.cidade && p.uf);
+  return !!(p && p.nome && p.telefone && p.cep && p.logradouro && p.numero && p.bairro && p.cidade && p.uf);
 }
 function perfilPublico(p) {
   if (!p) return {};

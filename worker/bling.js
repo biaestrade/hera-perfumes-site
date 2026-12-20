@@ -125,7 +125,7 @@ const so = v => String(v || '').replace(/\D/g, '');
 
 async function contatoDoPedido(env, ent, cliente, email) {
   const cpf = so(ent.cpf || (cliente && cliente.cpf));
-  if (cpf.length !== 11) throw new ErroBling('Pedido sem CPF válido (a nota precisa do CPF da cliente).');
+  const temCpf = cpf.length === 11; // CPF é opcional no site: sem ele, o cadastro vai sem documento
   const end = {
     endereco: ent.logradouro || (cliente && cliente.logradouro) || '',
     numero: String(ent.numero || (cliente && cliente.numero) || 'S/N'),
@@ -137,12 +137,12 @@ async function contatoDoPedido(env, ent, cliente, email) {
   };
   if (!end.endereco || !end.cep || !end.municipio || !end.uf) throw new ErroBling('Pedido sem endereço completo para a nota.');
   const dados = {
-    nome: ent.nome || (cliente && cliente.nome) || 'Cliente', tipo: 'F', situacao: 'A', numeroDocumento: cpf,
+    nome: ent.nome || (cliente && cliente.nome) || 'Cliente', tipo: 'F', situacao: 'A', numeroDocumento: temCpf ? cpf : '',
     indicadorIe: 9, email: email || '', emailNotaFiscal: email || '', celular: so(ent.telefone || (cliente && cliente.telefone)),
     endereco: { geral: end },
   };
-  const achou = await bling(env, 'GET', `/contatos?numeroDocumento=${cpf}&limite=1`);
-  const existente = achou.data && achou.data[0];
+  const achou = temCpf ? await bling(env, 'GET', `/contatos?numeroDocumento=${cpf}&limite=1`) : null;
+  const existente = achou && achou.data && achou.data[0];
   if (existente) {
     // atualiza endereço e e-mail (a cliente pode ter mudado) — mantém o mesmo cadastro
     await bling(env, 'PUT', `/contatos/${existente.id}`, dados).catch(e => console.error('bling atualizar contato', e.message));

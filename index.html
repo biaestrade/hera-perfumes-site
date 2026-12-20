@@ -728,7 +728,7 @@ body.lista-aberta{overflow:hidden}
 .fretes input{accent-color:var(--bordo);width:16px;height:16px;flex:none}
 .fretes .fr-nome{flex:1}.fretes .fr-nome em{display:block;font-style:normal;font-weight:400;font-size:12px;color:var(--suave)}
 .fretes b{font-weight:600;white-space:nowrap}
-.bloco-online{padding:14px 0 16px;margin-bottom:14px;border-bottom:1px solid var(--linha)}
+.bloco-online{padding:14px 0 4px}
 .btn-pagar{width:100%;min-height:52px;background:var(--bordo);color:var(--off)}
 .btn-pagar[disabled]{opacity:.6;cursor:wait}
 .btn-wa-claro{width:100%;min-height:48px;background:none;color:var(--carmim);border-color:var(--carmim)}
@@ -784,9 +784,22 @@ a.btn-avise .ico{width:16px;height:16px;flex:0 0 auto}
 .tot-wa{margin-top:14px;padding-top:12px;border-top:1px dashed var(--linha);font-size:14px}
 .link-wa{display:block;text-align:center;font-size:14px;font-weight:600;color:#1f6b3a;margin-top:6px}
 /* compra sem conta: formulário dentro do carrinho e os dois jeitos de finalizar lado a lado */
-.acoes-pagar{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
-.acoes-pagar .btn-pagar{margin:0;min-height:56px;font-size:15px;padding:0 10px;gap:8px}
-.btn-wa-fim{min-height:56px;font-size:15px;padding:0 10px;gap:8px;background:#1f7a45;color:#fff;border-color:#1f7a45}
+#conf-msg{display:block}
+.conf-abrir{display:flex;margin-top:12px;min-height:50px;text-decoration:none}
+.conf.escolha{width:min(760px,calc(100% - 28px))}
+.esc-opcoes{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:18px}
+.esc-op{display:flex;flex-direction:column;background:#fff;border:1px solid var(--linha);border-radius:16px;padding:20px 18px}
+.esc-op h3{font-family:Marcellus,serif;font-weight:400;font-size:21px;color:var(--bordo);margin:0 0 6px}
+.esc-op p{font-size:13.5px;line-height:1.5;color:var(--texto);margin:0 0 16px}
+.esc-botoes{margin-top:auto;display:flex;flex-direction:column;gap:10px}
+.esc-botoes .btn{width:100%;min-height:50px;margin:0;justify-content:center;text-align:center;font-size:15px}
+.esc-google{display:flex;justify-content:center;min-height:44px}
+.esc-google[hidden]{display:none}
+.esc-link{background:none;border:0;padding:6px;font:600 13.5px Montserrat,var(--sans,sans-serif);color:var(--carmim);text-decoration:underline;cursor:pointer}
+@media (max-width:620px){.esc-opcoes{grid-template-columns:1fr}.conf.escolha{padding:24px 16px 18px}.conf.escolha h2{font-size:24px}}
+.acoes-pagar{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+.acoes-pagar .btn{width:100%;margin:0;min-height:54px;font-size:15px;padding:0 16px;gap:10px;justify-content:center;text-align:center;white-space:nowrap}
+.btn-wa-fim{background:#1f7a45;color:#fff;border-color:#1f7a45}
 .btn-wa-fim:hover{background:#17613a;color:#fff}
 .btn-wa-fim .ico{width:18px;height:18px}
 .vis-form{display:flex;flex-direction:column;gap:10px;margin:14px 0 4px;padding:14px;border:1px solid var(--linha);border-radius:12px;background:#fff}
@@ -805,7 +818,7 @@ a.btn-avise .ico{width:16px;height:16px;flex:0 0 auto}
 .vis-cid{display:grid;grid-template-columns:1fr 56px;gap:6px}
 .vis-cid input[name=uf]{text-transform:uppercase;text-align:center;padding:0 4px}
 .vis-form .news-aceite{flex-direction:row;font-weight:400}
-.vis-form .news-aceite input{width:18px;height:18px;flex:none}
+.vis-form .news-aceite input{width:18px;height:18px;flex:none;margin:1px 0 0}
 .vis-msg{font-size:13px;color:#b3261e;min-height:0}
 .vis-msg:empty{display:none}
 .aviso-login a{color:var(--carmim);font-weight:600}
@@ -815,8 +828,8 @@ a.btn-avise .ico{width:16px;height:16px;flex:0 0 auto}
 .pg-convite form{display:flex;flex-direction:column;gap:10px}
 .pg-convite input{min-height:46px;padding:0 12px;border:1px solid var(--linha);border-radius:8px;font:inherit;font-size:16px}
 .pg-convite small{font-size:13px}
-@media (max-width:520px){.vis-2.vis-cel{grid-template-columns:1fr}.vis-form{padding:12px}.acoes-pagar .btn-pagar,.btn-wa-fim{font-size:14px;line-height:1.2;padding:0 8px}.acoes-pagar .btn-pagar svg,.btn-wa-fim .ico{display:none}}
-@media (max-width:340px){.acoes-pagar{grid-template-columns:1fr}.vis-2{grid-template-columns:1fr}}
+@media (max-width:520px){.vis-2.vis-cel{grid-template-columns:1fr}.vis-form{padding:12px}}
+@media (max-width:340px){.vis-2{grid-template-columns:1fr}}
 /* ---- página do carrinho ---- */
 .btn-pagar{width:100%;min-height:58px;font-size:16px;letter-spacing:.3px}
 .aviso-login{display:block;font-size:12px;color:#6b5a5f;margin:8px 0 0;text-align:center}
@@ -904,12 +917,22 @@ a.btn-avise .ico{width:16px;height:16px;flex:0 0 auto}
 .perfil-form label small{font-weight:400;color:#8a7a7f;margin-left:4px}
 .perfil-form input,.perfil-form select{min-height:48px;border:1px solid var(--linha);border-radius:12px;padding:0 14px;font:400 15px var(--sans);background:#fff;color:var(--tinta,#2a0711)}
 .perfil-form input:disabled{background:#f6f1ee;color:#8a7a7f}
-.conf[hidden],#conf-fundo[hidden]{display:none!important}
+.conf[hidden],#conf-fundo[hidden],#esc-fundo[hidden]{display:none!important}
 .conf{position:fixed;z-index:91;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,calc(100% - 28px));max-height:calc(100vh - 40px);overflow:auto;background:var(--off,#FBF7F2);border-radius:22px;padding:30px 26px 24px;box-shadow:0 30px 80px rgba(0,0,0,.35)}
 .conf h2{font-family:Marcellus,serif;font-size:28px;color:var(--bordo);margin:6px 0 6px}
 .conf-dados{display:grid;grid-template-columns:auto 1fr;gap:10px 16px;margin:18px 0;background:#fff;border:1px solid var(--linha);border-radius:14px;padding:16px 18px;font-size:14px}
 .conf-dados dt{color:#8a7a7f;font-weight:600;font-size:12px;letter-spacing:.5px;text-transform:uppercase;padding-top:2px}
 .conf-dados dd{margin:0;color:var(--bordo)}
+.conf-dados dd{min-width:0;overflow-wrap:anywhere}
+@media (max-width:480px){
+  .conf{padding:26px 18px 20px}
+  .conf-dados{grid-template-columns:1fr;gap:2px;padding:14px 16px}
+  .conf-dados dd{margin-bottom:8px}
+  .conf-dados dd:last-child{margin-bottom:0}
+  .conf-acoes #conf-pix,.conf-acoes #conf-ok{font-size:15px;padding-left:12px;padding-right:12px}
+  .pag-retorno .acoes{flex-direction:column;align-items:stretch;max-width:320px;margin-left:auto;margin-right:auto}
+  .pag-retorno .acoes .btn{width:100%;justify-content:center}
+}
 .conf-resumo{font-size:14px;margin-bottom:16px;display:flex;justify-content:space-between;gap:10px}
 .conf-resumo b{font-size:18px;color:var(--carmim)}
 .conf-acoes{display:grid;gap:10px}
@@ -1056,13 +1079,13 @@ body.modo-campanha .gaveta a{color:#F5EBCA;border-bottom-color:rgba(243,223,134,
 .cp-wrap{max-width:1240px;margin:0 auto;padding:0 16px}
 .cp-hero{min-height:min(720px,calc(100svh - 72px));display:flex;flex-direction:column;align-items:center;justify-content:flex-start;text-align:center;padding:26px 16px 28px;
   background:linear-gradient(180deg,#3B0B18 0%,#3B0B18 45%,rgba(59,11,24,.35) 66%,rgba(59,11,24,.12) 88%,rgba(59,11,24,.55) 100%),url(assets/campanha/hero-seis-frascos-cel.webp) 50% 100%/100% auto no-repeat,#3B0B18;padding-bottom:calc(51vw + 24px)}
-.cp-eyebrow{font-size:11px;letter-spacing:3px;text-transform:uppercase;color:#F3DF86;font-weight:500;margin:0}
+.cp-eyebrow{text-wrap:balance;font-size:11px;letter-spacing:3px;text-transform:uppercase;color:#F3DF86;font-weight:500;margin:0}
 .cp-hero h1{font-family:Marcellus,serif;font-weight:400;font-size:36px;line-height:1.15;color:#F5EBCA;margin:12px auto 0;max-width:none;text-shadow:0 2px 18px rgba(30,4,12,.5)}
 .cp-hero h1 em{font-style:normal;color:#F3DF86;display:block}
 .cp-linha{display:block;width:120px;height:1px;background:var(--ouro);margin:16px auto;transform-origin:center}
 .cp-sub{max-width:30em;margin:0 auto;font-size:15px;line-height:1.6;color:rgba(245,235,202,.92);text-shadow:0 1px 10px rgba(30,4,12,.6)}
-.cp-selo{margin:14px 0 0;font-size:12px;letter-spacing:2.4px;text-transform:uppercase;color:#F3DF86;font-weight:600}
-.cp-desce{margin-top:auto;display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 26px;border-radius:23px;text-decoration:none;font:600 14px Montserrat,var(--sans);letter-spacing:.3px}
+.cp-selo{text-wrap:balance;margin:14px 0 0;font-size:12px;letter-spacing:2.4px;text-transform:uppercase;color:#F3DF86;font-weight:600}
+.cp-desce{margin-top:auto;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 26px;border-radius:23px;text-decoration:none;font:600 14px Montserrat,var(--sans);letter-spacing:.3px}
 .cp-arq{padding:20px 0 48px}
 #p-arquetipos .arq-grade{gap:28px 12px}
 #p-arquetipos .arq-nome{display:block;white-space:nowrap;font-family:Marcellus,serif;font-size:21px;color:#F3DF86;text-align:center;margin:0 0 12px;letter-spacing:.3px}
@@ -1520,7 +1543,7 @@ body.modo-campanha .topo .nome b,body.modo-campanha .topo .nome small{background
         <p>No site, pagando com Pix, você ganha mais 5% de desconto nos perfumes (o frete não entra). Os 5% somam com o código promocional: primeiro entra o código e depois os 5% do Pix.</p>
         <p>Cada código promocional tem regras, validade e condições próprias, que aparecem no carrinho quando você aplica o código.</p></div>
       <div class="pol-secao" id="pol-envio"><h2>Envio e prazos</h2>
-        <p>Entrega para todo o Brasil, com prazo e valor calculados pelo CEP, no carrinho. A Hera paga metade do frete.</p>
+        <p>Entrega para todo o Brasil, com prazo e valor calculados pelo CEP, no carrinho.</p>
         <p>Depois que o pagamento é aprovado, os perfumes são postados em 2 a 3 dias úteis e os kits em 1 dia útil. Você recebe o código de rastreio.</p></div>
       <div class="pol-secao" id="pol-trocas"><h2>Trocas e devoluções</h2>
         <p>Pelo Código de Defesa do Consumidor, compras feitas pela internet podem ser devolvidas em até 7 dias corridos depois do recebimento (direito de arrependimento). Para isso, o perfume precisa estar lacrado, sem uso e na embalagem original.</p>
@@ -1532,7 +1555,7 @@ body.modo-campanha .topo .nome b,body.modo-campanha .topo .nome small{background
         <p>Cuidamos dos seus dados conforme a Lei Geral de Proteção de Dados (LGPD, Lei 13.709/2018). Aqui explicamos, de forma simples, o que guardamos e por quê.</p>
         <p><strong>O que guardamos e para quê</strong></p>
         <ul>
-          <li><strong>Nome completo e CPF:</strong> para emitir a nota fiscal do seu pedido, que é obrigatória por lei.</li>
+          <li><strong>Nome completo e CPF (o CPF é opcional):</strong> para emitir a nota fiscal do seu pedido.</li>
           <li><strong>Endereço de entrega:</strong> para enviar o pedido e calcular o frete. Cada pedido guarda uma cópia do endereço usado naquela compra.</li>
           <li><strong>WhatsApp e e-mail:</strong> para entrar na sua conta, confirmar o pedido e avisar sobre pagamento, envio e entrega.</li>
           <li><strong>Data de nascimento (opcional):</strong> para conhecer melhor nossas clientes e personalizar nossas comunicações. Você pode deixar em branco ou apagar quando quiser.</li>
@@ -1622,7 +1645,7 @@ body.modo-campanha .topo .nome b,body.modo-campanha .topo .nome small{background
           <form id="perfil-form" class="perfil-form" novalidate>
             <fieldset><legend>Seus dados <small class="obg-nota"><span class="obg">*</span> campo obrigatório</small></legend>
               <label class="c2"><span>Nome completo<span class="obg" aria-hidden="true">*</span></span><input name="nome" autocomplete="name" maxlength="120" required></label>
-              <label><span>CPF <small>(para a nota fiscal · obrigatório para finalizar a compra)</small></span><input name="cpf" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" maxlength="14"></label>
+              <label><span>CPF <small>(opcional · para a nota fiscal)</small></span><input name="cpf" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" maxlength="14"></label>
               <label><span>WhatsApp com DDD<span class="obg" aria-hidden="true">*</span></span><input name="telefone" inputmode="tel" autocomplete="tel" placeholder="(11) 90000-0000" maxlength="15" required></label>
               <label><span>Data de nascimento <small>(opcional)</small></span><input name="nascimento" type="date"></label>
               <label>E-mail<input name="email" disabled></label>
@@ -1708,6 +1731,31 @@ body.modo-campanha .topo .nome b,body.modo-campanha .topo .nome small{background
 
 <div class="lista-fundo" id="lista-fundo" hidden></div>
 
+<div class="news-fundo" id="esc-fundo" hidden></div>
+<div class="conf escolha" id="escolha" role="dialog" aria-modal="true" aria-labelledby="esc-titulo" hidden>
+  <button type="button" class="news-fechar" id="esc-fechar" aria-label="Fechar">×</button>
+  <p class="eyebrow">Finalizar compra</p>
+  <h2 id="esc-titulo">Como você prefere continuar?</h2>
+  <div class="esc-opcoes">
+    <section class="esc-op">
+      <h3>Com uma conta</h3>
+      <p>Receba as notícias da sua entrega em tempo real, acompanhe seus pedidos e compre mais rápido da próxima vez.</p>
+      <div class="esc-botoes">
+        <div class="esc-google" id="esc-google" hidden></div>
+        <button type="button" class="btn btn-pagar" id="esc-criar">Criar conta com e-mail</button>
+        <button type="button" class="esc-link" id="esc-entrar">Já tenho conta: entrar</button>
+      </div>
+    </section>
+    <section class="esc-op">
+      <h3>Sem criar conta</h3>
+      <p>Só os dados de entrega. A confirmação do pedido, a nota fiscal e o rastreio chegam no seu e-mail.</p>
+      <div class="esc-botoes">
+        <button type="button" class="btn btn-pagar btn-cartao" id="esc-visitante">Finalizar sem criar conta</button>
+      </div>
+    </section>
+  </div>
+  <small id="esc-msg" class="conta-msg" aria-live="polite"></small>
+</div>
 <div class="news-fundo" id="conf-fundo" hidden></div>
 <div class="conf" id="conf" role="dialog" aria-modal="true" aria-labelledby="conf-titulo" hidden>
   <button type="button" class="news-fechar" id="conf-fechar" aria-label="Fechar">×</button>
@@ -1778,7 +1826,7 @@ body.modo-campanha .topo .nome b,body.modo-campanha .topo .nome small{background
         <label>E-mail<input name="email" type="email" autocomplete="email" maxlength="254" required></label>
         <div class="vis-2 vis-cel">
           <label>Celular com DDD<input name="telefone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="15" placeholder="(11) 91234-5678" required></label>
-          <label><span>CPF <small>(nota fiscal)</small></span><input name="cpf" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" required></label>
+          <label><span>CPF <small>(opcional)</small></span><input name="cpf" inputmode="numeric" maxlength="14" placeholder="000.000.000-00"></label>
         </div>
         <div class="vis-2">
           <label>CEP<input name="cep" inputmode="numeric" autocomplete="postal-code" maxlength="9" placeholder="00000-000" required></label>
@@ -1786,7 +1834,7 @@ body.modo-campanha .topo .nome b,body.modo-campanha .topo .nome small{background
         </div>
         <div class="vis-end" id="vis-end" hidden>
           <label>Rua<input name="logradouro" autocomplete="address-line1" maxlength="160" required></label>
-          <div class="vis-2 vis-cel">
+          <div class="vis-end">
             <label>Bairro<input name="bairro" maxlength="80" required></label>
             <label>Cidade / UF<span class="vis-cid"><input name="cidade" autocomplete="address-level2" maxlength="80" required><input name="uf" autocomplete="address-level1" maxlength="2" aria-label="Estado (UF)" required></span></label>
           </div>
@@ -1802,7 +1850,7 @@ body.modo-campanha .topo .nome b,body.modo-campanha .topo .nome small{background
       </div>
       <small id="sel-pagar-msg" aria-live="polite" style="margin:8px 0 0"></small>
       <div class="selos-mini" aria-label="Compra segura"><span><svg><use href="#i-cadeado"/></svg>Pagamento seguro pelo Mercado Pago</span><span><svg><use href="#i-nota"/></svg>Nota fiscal</span><span><svg><use href="#i-rastreio"/></svg>Rastreio</span></div>
-      <small class="aviso-login" id="sel-aviso-login">Compre sem criar conta: é só preencher seus dados de entrega. Já tem conta? <a href="#minha-conta" data-entrar-carrinho>Entre</a> para usar os dados salvos.</small>
+      <small class="aviso-login" id="sel-aviso-login">Com ou sem conta: você escolhe no próximo passo.</small>
     </div>
     <div class="tot tot-wa" hidden><span>Pelo WhatsApp</span><b id="sel-total"></b></div>
     <small id="sel-outros" hidden></small>
@@ -2015,9 +2063,8 @@ function montaFrete(){
   }).join('');
   var loc=document.getElementById('sel-cep-local');
   if(CEP_FRETE.length===8){ buscaCep(CEP_FRETE).then(function(d){ loc.textContent=d&&!d.erro?'Entrega em '+[d.bairro,(d.localidade||'')+(d.uf?'/'+d.uf:'')].filter(Boolean).join(', '):''; }); } else loc.textContent='';
-  var metade=(C.fretes||[]).some(function(x){ return x.preco_cheio && x.preco_cheio>x.preco && !x.gratis; });
-  m.className=C.frete_erro?'erro':(metade?'ok':'');
-  m.textContent=C.frete_erro || (!CEP_FRETE ? 'Digite seu CEP. A Hera paga metade do frete.' : (metade?'A Hera paga metade do frete. ':'')+(previa?'Prévia: valores de exemplo. No site de teste o frete é calculado de verdade.':''));
+  m.className=C.frete_erro?'erro':'';
+  m.textContent=C.frete_erro || (!CEP_FRETE ? 'Digite seu CEP para ver o frete.' : (previa?'Prévia: valores de exemplo. No site de teste o frete é calculado de verdade.':''));
 }
 document.getElementById('sel-cep-form').addEventListener('submit',function(e){
   e.preventDefault();
@@ -2048,7 +2095,7 @@ document.getElementById('sel-pagar').addEventListener('click',function(){
   if(!sessaoConta()){ // compra sem conta: formulário no próprio carrinho
     m.textContent='';
     var f=document.getElementById('vis-form');
-    if(f.hidden){ mostraVisitante(true); return; }
+    if(f.hidden){ abreEscolha(); return; }
     var p=leVisitante(); if(!p) return;
     VISITANTE=p;
     gaEv('begin_checkout',{currency:'BRL',value:gaItens().reduce(function(t,i){return t+i.price*i.quantity;},0),items:gaItens()});
@@ -2067,8 +2114,11 @@ function pagarAgora(metodo){
   var b=document.getElementById(metodo==='pix'?'conf-pix':'conf-ok'), m=document.getElementById('conf-msg');
   if(!lojaOnline()){ m.textContent=window.HERA_PREVIA?'Prévia: no site de teste, este botão abre o pagamento do Mercado Pago'+(metodo==='pix'?' só com Pix.':' só com cartão.'):'O pagamento online abre em breve. Enquanto isso, fale com a Hera pelo WhatsApp.'; return; }
   var antes=b.innerHTML;
+  // o Mercado Pago abre numa nova guia: a guia é aberta já no clique (senão o navegador bloqueia) e recebe o endereço depois
+  var guia=null;
+  try{ guia=window.open('','_blank'); if(guia){ guia.document.write('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Abrindo o Mercado Pago…</title><p style="font-family:system-ui,sans-serif;color:#4a1f2b;text-align:center;padding:60px 20px">Abrindo o pagamento seguro do Mercado Pago…</p>'); guia.document.close(); } }catch(e){ guia=null; }
   document.getElementById('conf-pix').disabled=true; document.getElementById('conf-ok').disabled=true;
-  b.textContent='Abrindo o Mercado Pago…'; m.textContent='';
+  b.textContent='Abrindo o Mercado Pago…'; m.textContent=''; m.className='conta-msg';
   var dados=pedidoAtual(); dados.metodo=metodo;
   // preço que a cliente está vendo (centavos): se mudou no Painel, o servidor não cobra sem avisar
   dados.itens.forEach(function(i){ var p=porId(i.id); if(p && p.preco>0) i.preco_visto=Math.round(p.preco*100); });
@@ -2076,16 +2126,25 @@ function pagarAgora(metodo){
   if(semConta) dados.cliente=VISITANTE;
   api(semConta?'/api/pedido-visitante':'/api/pagar',dados).then(function(j){
     if(!j.url) throw new Error('Não foi possível abrir o pagamento.');
-    try{ var gc=COTACAO&&!COTACAO.erro?(metodo==='pix'&&COTACAO.pix?COTACAO.pix.total:(COTACAO.cartao?COTACAO.cartao.total:COTACAO.total)):0; sessionStorage.setItem('hera_ga_pedido',JSON.stringify({pedido:j.pedido,valor:(gc||0)/100,itens:gaItens()})); }catch(e){}
+    try{ var gc=COTACAO&&!COTACAO.erro?(metodo==='pix'&&COTACAO.pix?COTACAO.pix.total:(COTACAO.cartao?COTACAO.cartao.total:COTACAO.total)):0; localStorage.setItem('hera_ga_pedido',JSON.stringify({pedido:j.pedido,valor:(gc||0)/100,itens:gaItens()})); }catch(e){}
     // compra sem conta: guarda no aparelho o número e a "chave" do pedido para o convite "Crie uma senha" depois do pagamento
     if(semConta && j.token){ try{ localStorage.setItem('hera_visitante_pedido',JSON.stringify({pedido:j.pedido,token:j.token,email:VISITANTE.email,em:Date.now()})); }catch(e){} }
-    location.href=j.url;
-  }).catch(function(e){ b.innerHTML=antes; document.getElementById('conf-pix').disabled=false; document.getElementById('conf-ok').disabled=false;
+    if(guia && !guia.closed){ try{ guia.opener=null; }catch(x){} guia.location.href=j.url; }
+    pagamentoAberto(j.url, !(guia && !guia.closed), b, antes);
+  }).catch(function(e){ if(guia && !guia.closed) guia.close(); b.innerHTML=antes; document.getElementById('conf-pix').disabled=false; document.getElementById('conf-ok').disabled=false;
     if(/Entre na sua conta/.test(e.message)){ fechaConfirmacao(); guardaSessao(''); marcaConta(); pedeLoginParaComprar(); return; }
     if(/Complete seus dados/.test(e.message)){ fechaConfirmacao(); pedeDadosParaComprar(); return; }
     if(e.esgotados){ fechaConfirmacao(); tiraEsgotados(e.esgotados, e.message); return; }
     if(e.precosNovos){ precoMudou(e.precosNovos, e.message); return; }
     m.textContent=e.message+' Se precisar, fale com a Hera pelo WhatsApp.'; });
+}
+// depois de abrir o Mercado Pago em outra guia: avisa aqui e deixa um botão para abrir de novo (ou abrir, se o navegador bloqueou a guia)
+function pagamentoAberto(url, bloqueada, b, antes){
+  b.innerHTML=antes; document.getElementById('conf-pix').disabled=false; document.getElementById('conf-ok').disabled=false;
+  var m=document.getElementById('conf-msg');
+  m.innerHTML=(bloqueada?'Toque no botão abaixo para abrir o pagamento do Mercado Pago em uma nova guia.':'O pagamento do Mercado Pago abriu em uma nova guia. Depois de pagar, a confirmação do pedido aparece lá.')+
+    '<a class="btn btn-pagar conf-abrir" href="'+esc(url)+'" target="_blank" rel="noopener">'+(bloqueada?'Abrir o pagamento':'Abrir o pagamento de novo')+'</a>';
+  m.className='conta-msg ok';
 }
 // o preço mudou entre o carrinho e o pagamento: usa o preço novo (o do servidor), refaz o total e avisa a cliente
 function precoMudou(novos, msg){
@@ -2548,7 +2607,7 @@ function mostrarPagamento(st){
   if (!st) return;
   q.forEach(function(v, k){ PG_PARAMS[k] = v; });
   if (st === 'aprovado') { SEL = []; CUPOM = ''; salvaSel(); }   // pedido pago: esvazia o carrinho
-  if (st === 'aprovado') { try { var gp = JSON.parse(sessionStorage.getItem('hera_ga_pedido') || 'null'); if (gp) { gaEv('purchase', {transaction_id: PG_PARAMS.external_reference || gp.pedido || '', currency: 'BRL', value: gp.valor, items: gp.itens}); if (GA_ON) sessionStorage.removeItem('hera_ga_pedido'); } } catch(e) {} }
+  if (st === 'aprovado') { try { var gp = JSON.parse(localStorage.getItem('hera_ga_pedido') || sessionStorage.getItem('hera_ga_pedido') || 'null'); if (gp) { gaEv('purchase', {transaction_id: PG_PARAMS.external_reference || gp.pedido || '', currency: 'BRL', value: gp.valor, items: gp.itens}); if (GA_ON) { localStorage.removeItem('hera_ga_pedido'); sessionStorage.removeItem('hera_ga_pedido'); } } } catch(e) {} }
   history.replaceState(null, '', location.pathname + '#pagamento/' + (PG[st] ? st : 'pendente'));
 })();
 
@@ -2849,6 +2908,28 @@ document.getElementById('conta-sair').addEventListener('click',function(){
 /* ---- Continuar com Google ---- */
 var GOOGLE_INICIADO=false;
 var LOGO_G='<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.8 6.1C12.3 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.6c0-1.6-.1-3.1-.4-4.6H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.5 5.8c4.4-4 6.8-10 6.8-17.1z"/><path fill="#FBBC05" d="M10.4 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.9-4.7l-7.8-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l7.8-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.8 2.3-8.4 2.3-6.3 0-11.7-4.1-13.6-9.8l-7.8 6.1C6.6 42.6 14.6 48 24 48z"/></svg>';
+// carrega o Google uma vez só; serve para o botão de Minha conta e para o da tela "Como você prefere continuar?"
+var GOOGLE_P=null;
+function carregaGoogle(){
+  if(GOOGLE_P) return GOOGLE_P;
+  GOOGLE_P=new Promise(function(pronto){
+    if(!lojaOnline()) return pronto(false);
+    fetch(API_LOJA+'/api/config').then(function(r){ return r.json(); }).then(function(cfg){
+      if(!cfg.google_client_id) return pronto(false);
+      var s=document.createElement('script'); s.src='https://accounts.google.com/gsi/client'; s.async=true;
+      s.onload=function(){ google.accounts.id.initialize({ client_id:cfg.google_client_id, ux_mode:'popup', callback:respostaGoogle }); pronto(true); };
+      s.onerror=function(){ pronto(false); };
+      document.head.appendChild(s);
+    }).catch(function(){ pronto(false); });
+  });
+  return GOOGLE_P;
+}
+function respostaGoogle(resp){
+  var naEscolha=!document.getElementById('escolha').hidden;
+  var aviso=function(t,c){ if(naEscolha) escMsg(t,c); else mostraEntrar(esc(t),c); };
+  aviso('Entrando com o Google…');
+  api('/api/login-google',{credencial:resp.credential}).then(function(j){ if(naEscolha) fechaEscolha(); entrouConta(j); }).catch(function(e){ aviso(e.message,'erro'); });
+}
 function iniciaGoogle(){
   if(GOOGLE_INICIADO) return; GOOGLE_INICIADO=true;
   var bloco=document.getElementById('google-bloco'), alvo=document.getElementById('google-botao');
@@ -2857,21 +2938,40 @@ function iniciaGoogle(){
     alvo.firstChild.addEventListener('click',function(){ guardaSessao('demo'); marcaConta(); if(!voltaDepoisDoLogin()) mostraPainel('cliente@gmail.com',DEMO_PEDIDOS,true); });
     bloco.hidden=false; return;
   }
-  if(!lojaOnline()) return;
-  fetch(API_LOJA+'/api/config').then(function(r){ return r.json(); }).then(function(cfg){
-    if(!cfg.google_client_id) return;
-    var s=document.createElement('script'); s.src='https://accounts.google.com/gsi/client'; s.async=true;
-    s.onload=function(){
-      google.accounts.id.initialize({ client_id:cfg.google_client_id, ux_mode:'popup', callback:function(resp){
-        mostraEntrar('Entrando com o Google…');
-        api('/api/login-google',{credencial:resp.credential}).then(entrouConta).catch(function(e){ mostraEntrar(esc(e.message),'erro'); });
-      }});
-      google.accounts.id.renderButton(alvo,{theme:'outline',size:'large',shape:'pill',text:'continue_with',locale:'pt-BR',width:Math.min(alvo.offsetWidth||360,400)});
-      bloco.hidden=false;
-    };
-    document.head.appendChild(s);
-  }).catch(function(){});
+  carregaGoogle().then(function(ok){
+    if(!ok) return;
+    google.accounts.id.renderButton(alvo,{theme:'outline',size:'large',shape:'pill',text:'continue_with',locale:'pt-BR',width:Math.min(alvo.offsetWidth||360,400)});
+    bloco.hidden=false;
+  });
 }
+
+/* ---- "Finalizar compra" sem estar conectada: escolher entre conta e compra sem conta ---- */
+var ESC_GOOGLE=false;
+function escMsg(t,c){ var m=document.getElementById('esc-msg'); m.textContent=t||''; m.className='conta-msg'+(c?' '+c:''); }
+function abreEscolha(){
+  try{ localStorage.setItem('hera_volta','carrinho'); }catch(e){} // se entrar ou criar conta, volta para o carrinho
+  escMsg('');
+  document.getElementById('escolha').hidden=false; document.getElementById('esc-fundo').hidden=false;
+  var g=document.getElementById('esc-google');
+  if(!ESC_GOOGLE && !window.HERA_PREVIA) carregaGoogle().then(function(ok){
+    if(!ok || ESC_GOOGLE) return; ESC_GOOGLE=true; g.hidden=false;
+    google.accounts.id.renderButton(g,{theme:'outline',size:'large',shape:'pill',text:'continue_with',locale:'pt-BR',width:Math.min(g.offsetWidth||300,340)});
+  });
+  setTimeout(function(){ document.getElementById('esc-criar').focus({preventScroll:true}); },50);
+}
+function fechaEscolha(){ document.getElementById('escolha').hidden=true; document.getElementById('esc-fundo').hidden=true; }
+document.getElementById('esc-fechar').addEventListener('click',function(){ fechaEscolha(); try{ localStorage.removeItem('hera_volta'); }catch(e){} });
+document.getElementById('esc-fundo').addEventListener('click',function(){ fechaEscolha(); try{ localStorage.removeItem('hera_volta'); }catch(e){} });
+document.addEventListener('keydown',function(e){ if(e.key==='Escape' && !document.getElementById('escolha').hidden){ fechaEscolha(); try{ localStorage.removeItem('hera_volta'); }catch(x){} } });
+document.getElementById('esc-visitante').addEventListener('click',function(){
+  fechaEscolha(); try{ localStorage.removeItem('hera_volta'); }catch(e){}
+  abreLista(true); mostraVisitante(true);
+});
+document.getElementById('esc-entrar').addEventListener('click',function(){ fechaEscolha(); pedeLoginParaComprar(); setTimeout(function(){ abaConta('login'); },150); });
+document.getElementById('esc-criar').addEventListener('click',function(){
+  fechaEscolha(); pedeLoginParaComprar();
+  setTimeout(function(){ abaConta('cadastro'); var c=document.getElementById('conta-cadastro'); if(c.nome) c.nome.focus(); },150);
+});
 
 /* ---- Meus dados (perfil) e confirmação antes de pagar ---- */
 var PERFIL=null, EMAIL_CONTA='';
@@ -2882,7 +2982,7 @@ function soNum(v){ return String(v||'').replace(/\D/g,''); }
 function fmtCPF(v){ v=soNum(v).slice(0,11); return v.replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d{1,2})$/,'$1-$2'); }
 function fmtTel(v){ v=soNum(v).slice(0,11); return v.length>10?v.replace(/(\d{2})(\d{5})(\d{0,4})/,'($1) $2-$3'):v.replace(/(\d{2})(\d{4})(\d{0,4})/,'($1) $2-$3').replace(/-$/,''); }
 function fmtCEP(v){ v=soNum(v).slice(0,8); return v.replace(/(\d{5})(\d)/,'$1-$2'); }
-function perfilOk(p){ return !!(p&&p.nome&&p.cpf&&p.telefone&&p.cep&&p.logradouro&&p.numero&&p.bairro&&p.cidade&&p.uf); }
+function perfilOk(p){ return !!(p&&p.nome&&p.telefone&&p.cep&&p.logradouro&&p.numero&&p.bairro&&p.cidade&&p.uf); }
 function enderecoTexto(p){ return p.logradouro+', '+p.numero+(p.complemento?' - '+p.complemento:'')+' · '+p.bairro+' · '+p.cidade+'/'+p.uf+' · CEP '+fmtCEP(p.cep); }
 function leDemo(){ try{ var s=localStorage.getItem('hera_perfil_demo'); return s?JSON.parse(s):PERFIL_DEMO; }catch(e){ return PERFIL_DEMO; } }
 function carregaPerfil(){
@@ -2945,8 +3045,8 @@ document.querySelectorAll('[data-aba-painel]').forEach(function(b){ b.addEventLi
     var erro = d.nome.split(/\s+/).length<2 ? 'Digite seu nome completo.' : (d.telefone.length<10||d.telefone.length>11) ? 'Confira o WhatsApp com DDD.' :
       (d.cpf && d.cpf.length!==11) ? 'Confira o CPF.' :
       (temEnd && d.cep.length!==8) ? 'Confira o CEP.' : (temEnd && !(d.logradouro&&d.numero&&d.bairro&&d.cidade&&d.uf)) ? 'Preencha o endereço completo.' : '';
-    // indo pagar: aí o CPF e o endereço são obrigatórios
-    if(!erro && querComprar() && !(d.cpf && temEnd)) erro='Para finalizar a compra, preencha também o CPF e o endereço de entrega.';
+    // indo pagar: aí o endereço é obrigatório (o CPF é opcional)
+    if(!erro && querComprar() && !temEnd) erro='Para finalizar a compra, preencha também o endereço de entrega.';
     if(erro){ m.textContent=erro; m.className='conta-msg erro'; return; }
     var salva = lojaOnline() ? api('/api/perfil',d) : new Promise(function(ok){ try{ localStorage.setItem('hera_perfil_demo',JSON.stringify(d)); }catch(x){} ok({perfil:d}); });
     b.disabled=true; m.textContent='Salvando…'; m.className='conta-msg';
@@ -2977,7 +3077,7 @@ function abreConfirmacao(p){
   var tot=document.getElementById('sel-total-online').textContent, totPix=document.getElementById('sel-total-pix').textContent;
   var temPix=DESCONTO_PIX>0 && !document.querySelector('#sel-online .tot-pix').hidden && totPix && totPix!=='—';
   document.getElementById('conf-dados').innerHTML=
-    '<dt>Nome</dt><dd>'+esc(p.nome)+'</dd><dt>CPF</dt><dd>'+esc(fmtCPF(p.cpf))+'</dd><dt>WhatsApp</dt><dd>'+esc(fmtTel(p.telefone))+'</dd>'+
+    '<dt>Nome</dt><dd>'+esc(p.nome)+'</dd>'+(p.cpf?'<dt>CPF</dt><dd>'+esc(fmtCPF(p.cpf))+'</dd>':'')+'<dt>WhatsApp</dt><dd>'+esc(fmtTel(p.telefone))+'</dd>'+
     '<dt>E-mail</dt><dd>'+esc(p.email||EMAIL_CONTA||document.getElementById('conta-email').textContent||'')+'</dd><dt>Entrega</dt><dd>'+esc(enderecoTexto(p))+'</dd>';
   var n=SEL.reduce(function(s,x){return s+x.q;},0);
   var fe=COTACAO && COTACAO.frete_calculado ? (COTACAO.fretes||[]).filter(function(x){return x.id===COTACAO.servico;})[0] : null;
@@ -3072,7 +3172,7 @@ function leVisitante(){
   if(p.nome.split(' ').length<2) return erro('nome','Digite seu nome completo (nome e sobrenome).');
   if(!emailOk(p.email)) return erro('email','Confira o e-mail: é por ele que chegam a confirmação e a nota fiscal.');
   if(p.telefone.length<10 || p.telefone.length>11) return erro('telefone','Confira o celular com DDD.');
-  if(!cpfOk(p.cpf)) return erro('cpf','Confira o CPF: ele precisa ser válido para emitir a nota fiscal.');
+  if(p.cpf && !cpfOk(p.cpf)) return erro('cpf','Confira o CPF digitado (ou deixe o campo em branco: ele é opcional).');
   if(p.cep.length!==8) return erro('cep','Confira o CEP (8 números).');
   if(!p.numero) return erro('numero','Digite o número do endereço (ou S/N).');
   if(!p.logradouro) return erro('logradouro','Digite o nome da rua.');
@@ -3094,7 +3194,6 @@ function leVisitante(){
   f.addEventListener('change',salvaVisitanteRascunho);
   var entrar=function(e){ e.preventDefault(); pedeLoginParaComprar(); };
   document.getElementById('vis-entrar').addEventListener('click',entrar);
-  document.querySelector('[data-entrar-carrinho]').addEventListener('click',entrar);
   estadoVisitante();
   window.addEventListener('hashchange',estadoVisitante);
   window.addEventListener('storage',estadoVisitante);
