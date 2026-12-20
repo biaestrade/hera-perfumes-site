@@ -30,11 +30,11 @@ Quem **não está logado** pode comprar sem criar conta:
 
 1. No carrinho, toca em **"Finalizar compra"**. Abre a tela **"Como você prefere continuar?"**, com duas opções lado a lado (no celular, uma embaixo da outra):
    - **Com uma conta:** "Continuar com o Google", "Criar conta com e-mail" ou "Já tenho conta: entrar". Depois de entrar ou criar a conta, ela volta para o carrinho (que fica guardado).
-   - **Sem criar conta:** "Finalizar sem criar conta" abre o formulário abaixo.
+   - **Sem criar conta:** "Finalizar sem criar conta" fecha o carrinho e abre a página **"Seus dados para a entrega"** (endereço `#finalizar`), com o formulário à esquerda e o resumo do pedido à direita (no celular, o resumo fica embaixo). O link "← Voltar ao carrinho" leva de volta sem perder nada.
    Quem já está conectada não vê essa tela: vai direto para a confirmação.
-2. No formulário sem conta, ela preenche: nome completo, e-mail, celular com DDD, CPF (opcional), CEP e número. Com o CEP, a rua, o bairro e a cidade aparecem sozinhos.
+2. Nessa página, ela preenche: nome completo, e-mail, celular com DDD, CPF (opcional), CEP e número. Com o CEP, a rua, o bairro e a cidade aparecem sozinhos.
 3. Marca a caixa obrigatória **"Li e aceito a política de compra e de privacidade…"** (LGPD). A caixa **"Quero receber novidades"** vem desmarcada; só quem marcar entra na lista de e-mails (origem "compra sem conta").
-4. Toca em **"Ir para o pagamento"**, confere os dados e escolhe Pix ou cartão. O Mercado Pago abre numa **nova guia** (se o navegador bloquear, aparece o botão "Abrir o pagamento"). A partir daí é o mesmo Mercado Pago, o mesmo cálculo de preço, cupom e frete (sempre refeito no servidor), o mesmo Bling, os mesmos e-mails e a mesma etiqueta.
+4. Toca em **"Ir para o pagamento"** (no resumo do pedido), confere os dados e escolhe Pix ou cartão. O Mercado Pago abre numa **nova guia** (se o navegador bloquear, aparece o botão "Abrir o pagamento"). A partir daí é o mesmo Mercado Pago, o mesmo cálculo de preço, cupom e frete (sempre refeito no servidor), o mesmo Bling, os mesmos e-mails e a mesma etiqueta.
 5. Depois de pagar, a página mostra o **número do pedido** e o convite opcional **"Crie uma senha para acompanhar seus pedidos"**. Ela escolhe a senha, recebe um link no e-mail do pedido e, ao confirmar, a conta já vem com nome, celular, CPF, endereço e o pedido em Minha conta. Se o e-mail já tinha conta com senha, o site pede para ela entrar com a senha de sempre (nada é trocado).
 
 Quem **já tem conta e está logado** continua exatamente como antes (dados salvos, sem formulário).

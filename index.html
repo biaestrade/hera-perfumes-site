@@ -797,6 +797,24 @@ a.btn-avise .ico{width:16px;height:16px;flex:0 0 auto}
 .esc-google[hidden]{display:none}
 .esc-link{background:none;border:0;padding:6px;font:600 13.5px Montserrat,var(--sans,sans-serif);color:var(--carmim);text-decoration:underline;cursor:pointer}
 @media (max-width:620px){.esc-opcoes{grid-template-columns:1fr}.conf.escolha{padding:24px 16px 18px}.conf.escolha h2{font-size:24px}}
+.fin-resumo{background:#fff;border:1px solid var(--linha);border-radius:20px;padding:22px;max-height:none;overflow:visible}
+.fin-resumo h2{font-family:Marcellus,serif;font-weight:400;font-size:24px;color:var(--bordo);margin:0 0 12px}
+.fin-itens{list-style:none;margin:0 0 6px;padding:0}
+.fin-itens li{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--linha)}
+.fin-itens img,.fin-sem-foto{width:52px;height:52px;object-fit:contain;background:#fbf7f2;border-radius:10px;padding:4px;box-sizing:border-box}
+.fin-nome{font-size:14px;color:var(--bordo);line-height:1.35}
+.fin-nome em{display:block;font-style:normal;font-size:12px;color:var(--suave)}
+.fin-itens b{font-size:14px;color:var(--bordo);white-space:nowrap}
+.fin-sub{font-size:11px;letter-spacing:2px;text-transform:uppercase;font-weight:600;color:var(--carmim);margin:12px 0 2px}
+.fin-fretes{margin:4px 0 12px}
+.fin-linha{font-size:13px;color:#1f6b3a;margin:0 0 10px}
+.fin-resumo .tot-pix{margin-top:6px}
+.fin-resumo .btn-pagar{width:100%;min-height:54px;margin-top:4px;justify-content:center;gap:10px}
+.fin-resumo .selos-mini{margin-top:12px}
+#p-finalizar .vis-form{margin:0;padding:22px;border-radius:20px}
+#p-finalizar .vis-tit span{font-size:14px}
+@media(min-width:960px){.fin-resumo{position:sticky;top:120px}}
+@media(max-width:520px){.fin-resumo,#p-finalizar .vis-form{padding:16px}}
 .acoes-pagar{display:flex;flex-direction:column;gap:10px;margin-top:14px}
 .acoes-pagar .btn{width:100%;margin:0;min-height:54px;font-size:15px;padding:0 16px;gap:10px;justify-content:center;text-align:center;white-space:nowrap}
 .btn-wa-fim{background:#1f7a45;color:#fff;border-color:#1f7a45}
@@ -1684,6 +1702,53 @@ body.modo-campanha .topo .nome b,body.modo-campanha .topo .nome small{background
     </div>
   </div>
 </div>
+<div class="pagina" id="p-finalizar">
+  <div class="wrap car">
+    <div class="car-topo">
+      <div><p class="eyebrow">Finalizar compra · sem criar conta</p><h1>Seus dados para a entrega</h1></div>
+      <a href="#carrinho">← Voltar ao carrinho</a>
+    </div>
+    <div class="car-grade">
+      <div>
+        <form class="vis-form" id="vis-form" novalidate>
+          <p class="vis-tit"><span>Não precisa criar conta. <a href="#minha-conta" id="vis-entrar">Já tenho conta</a></span></p>
+          <label>Nome completo<input name="nome" autocomplete="name" maxlength="120" required></label>
+          <label>E-mail<input name="email" type="email" autocomplete="email" maxlength="254" required></label>
+          <div class="vis-2 vis-cel">
+            <label>Celular com DDD<input name="telefone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="15" placeholder="(11) 91234-5678" required></label>
+            <label><span>CPF <small>(opcional)</small></span><input name="cpf" inputmode="numeric" maxlength="14" placeholder="000.000.000-00"></label>
+          </div>
+          <div class="vis-2">
+            <label>CEP<input name="cep" inputmode="numeric" autocomplete="postal-code" maxlength="9" placeholder="00000-000" required></label>
+            <label>Número<input name="numero" autocomplete="off" maxlength="20" required></label>
+          </div>
+          <div class="vis-end" id="vis-end" hidden>
+            <label>Rua<input name="logradouro" autocomplete="address-line1" maxlength="160" required></label>
+            <div class="vis-end">
+              <label>Bairro<input name="bairro" maxlength="80" required></label>
+              <label>Cidade / UF<span class="vis-cid"><input name="cidade" autocomplete="address-level2" maxlength="80" required><input name="uf" autocomplete="address-level1" maxlength="2" aria-label="Estado (UF)" required></span></label>
+            </div>
+          </div>
+          <label><span>Complemento <small>(opcional)</small></span><input name="complemento" autocomplete="address-line2" maxlength="80" placeholder="Apto, bloco, casa…"></label>
+          <label class="news-aceite"><input type="checkbox" name="aceite"><span>Li e aceito a <a href="/#politica" target="_blank" rel="noopener">política de compra</a> e a <a href="/#politica/privacidade" target="_blank" rel="noopener">política de privacidade</a>, e autorizo a Hera a usar meus dados para processar o pedido, emitir a nota fiscal e fazer a entrega. <small>(obrigatório)</small></span></label>
+          <label class="news-aceite"><input type="checkbox" name="promocoes"><span>Quero receber novidades e ofertas da Hera por e-mail.</span></label>
+          <small id="vis-msg" class="vis-msg" aria-live="polite"></small>
+        </form>
+      </div>
+      <aside class="rodape-lista fin-resumo" aria-label="Resumo do pedido">
+        <h2>Seu pedido</h2>
+        <ul class="fin-itens" id="fin-itens"></ul>
+        <div class="fretes fin-fretes" id="fin-fretes"></div>
+        <div class="fin-linha" id="fin-desc" hidden></div>
+        <div class="tot tot-pix"><span>No Pix <em id="fin-pix-pct"></em></span><b id="fin-pix">—</b></div>
+        <div class="tot tot-cartao"><span>No cartão</span><b id="fin-cartao">—</b></div>
+        <small class="juros-cartao">em até 3x sem juros · de 4x a 12x com os juros do cartão</small>
+        <button type="button" class="btn btn-pagar" id="fin-pagar"><svg viewBox="0 0 24 24" aria-hidden="true" style="width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Ir para o pagamento</button>
+        <div class="selos-mini" aria-label="Compra segura"><span><svg><use href="#i-cadeado"/></svg>Pagamento seguro pelo Mercado Pago</span><span><svg><use href="#i-nota"/></svg>Nota fiscal</span><span><svg><use href="#i-rastreio"/></svg>Rastreio</span></div>
+      </aside>
+    </div>
+  </div>
+</div>
 <div class="pagina" id="p-pagamento">
   <div class="wrap">
     <section class="pag-retorno" aria-live="polite">
@@ -1819,31 +1884,6 @@ body.modo-campanha .topo .nome b,body.modo-campanha .topo .nome small{background
       <div class="tot tot-cartao"><span>No cartão</span><b id="sel-total-online"></b></div>
       <small class="juros-cartao">em até 3x sem juros · de 4x a 12x com os juros do cartão</small>
       <small id="sel-detalhe-online"></small>
-      <!-- compra sem conta: aparece quando a cliente não está conectada e toca em "Finalizar compra" -->
-      <form class="vis-form" id="vis-form" novalidate hidden>
-        <p class="vis-tit"><b>Seus dados para a entrega</b><span>Não precisa criar conta. <a href="#minha-conta" id="vis-entrar">Já tenho conta</a></span></p>
-        <label>Nome completo<input name="nome" autocomplete="name" maxlength="120" required></label>
-        <label>E-mail<input name="email" type="email" autocomplete="email" maxlength="254" required></label>
-        <div class="vis-2 vis-cel">
-          <label>Celular com DDD<input name="telefone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="15" placeholder="(11) 91234-5678" required></label>
-          <label><span>CPF <small>(opcional)</small></span><input name="cpf" inputmode="numeric" maxlength="14" placeholder="000.000.000-00"></label>
-        </div>
-        <div class="vis-2">
-          <label>CEP<input name="cep" inputmode="numeric" autocomplete="postal-code" maxlength="9" placeholder="00000-000" required></label>
-          <label>Número<input name="numero" autocomplete="off" maxlength="20" required></label>
-        </div>
-        <div class="vis-end" id="vis-end" hidden>
-          <label>Rua<input name="logradouro" autocomplete="address-line1" maxlength="160" required></label>
-          <div class="vis-end">
-            <label>Bairro<input name="bairro" maxlength="80" required></label>
-            <label>Cidade / UF<span class="vis-cid"><input name="cidade" autocomplete="address-level2" maxlength="80" required><input name="uf" autocomplete="address-level1" maxlength="2" aria-label="Estado (UF)" required></span></label>
-          </div>
-        </div>
-        <label><span>Complemento <small>(opcional)</small></span><input name="complemento" autocomplete="address-line2" maxlength="80" placeholder="Apto, bloco, casa…"></label>
-        <label class="news-aceite"><input type="checkbox" name="aceite"><span>Li e aceito a <a href="/#politica" target="_blank" rel="noopener">política de compra</a> e a <a href="/#politica/privacidade" target="_blank" rel="noopener">política de privacidade</a>, e autorizo a Hera a usar meus dados para processar o pedido, emitir a nota fiscal e fazer a entrega. <small>(obrigatório)</small></span></label>
-        <label class="news-aceite"><input type="checkbox" name="promocoes"><span>Quero receber novidades e ofertas da Hera por e-mail.</span></label>
-        <small id="vis-msg" class="vis-msg" aria-live="polite"></small>
-      </form>
       <div class="acoes-pagar">
         <button type="button" class="btn btn-pagar" id="sel-pagar"><svg viewBox="0 0 24 24" aria-hidden="true" style="width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Finalizar compra</button>
         <a class="btn btn-wa btn-wa-fim" id="sel-enviar" target="_blank" rel="noopener" href="#"><svg class="ico" aria-hidden="true"><use href="#i-wa"/></svg>Finalizar pelo WhatsApp</a>
@@ -1975,7 +2015,7 @@ function atualizaSel(){
       tot.textContent=centavos(COTACAO.cartao?COTACAO.cartao.total:COTACAO.total);
       totPix.textContent=temPix?centavos(COTACAO.pix.total):'';
       var partes=COTACAO.descontos && COTACAO.descontos.length ? COTACAO.descontos.map(function(d){return d.nome+': −'+centavos(d.valor);}) : [];
-      if(temPix) partes.push('No Pix, mais −'+centavos(COTACAO.pix.desconto)+' (só nos perfumes)');
+      if(temPix) partes.push('Desconto no Pix: −'+centavos(COTACAO.pix.desconto)+' (só nos perfumes)');
       if(COTACAO.frete_ativo){
         var fe=(COTACAO.fretes||[]).filter(function(x){return x.id===COTACAO.servico;})[0];
         partes.push(COTACAO.frete_calculado && fe ? 'Frete '+fe.nome+': '+(fe.gratis?'grátis':centavos(fe.preco)) : 'Mais o frete (digite o CEP)');
@@ -1992,6 +2032,7 @@ function atualizaSel(){
     '\n\nTotal: '+brl(tWa)+'.'+
     (CUPOM?'\nCódigo promocional: '+CUPOM:'');
   document.getElementById('sel-enviar').href='https://wa.me/'+WHATSAPP+'?text='+encodeURIComponent(msg);
+  if(typeof montaFinalizar==='function') montaFinalizar();
 }
 /* ---- página do carrinho, com todos os detalhes ---- */
 function montaCarrinhoPagina(itens,n){
@@ -2092,16 +2133,7 @@ var ORIG_PAGAR=document.getElementById('sel-pagar').innerHTML;
 document.getElementById('sel-pagar').addEventListener('click',function(){
   var m=document.getElementById('sel-pagar-msg');
   if(!SEL.length) return;
-  if(!sessaoConta()){ // compra sem conta: formulário no próprio carrinho
-    m.textContent='';
-    var f=document.getElementById('vis-form');
-    if(f.hidden){ abreEscolha(); return; }
-    var p=leVisitante(); if(!p) return;
-    VISITANTE=p;
-    gaEv('begin_checkout',{currency:'BRL',value:gaItens().reduce(function(t,i){return t+i.price*i.quantity;},0),items:gaItens()});
-    abreConfirmacao(p);
-    return;
-  }
+  if(!sessaoConta()){ m.textContent=''; abreEscolha(); return; } // sem conta: escolher entre conta e compra sem conta
   VISITANTE=null;
   m.textContent='';
   carregaPerfil().then(function(r){
@@ -2435,7 +2467,7 @@ function rota(){
   if ((partes[0] || 'inicio') !== 'carrinho') devolveResumo();
   var pagina = partes[0] || 'inicio';
   if (!document.getElementById('p-' + pagina)) pagina = 'inicio';
-  if (pagina === 'produto') mostrarProduto(partes[1]); else if (pagina === 'pagamento') mostrarPagamento(partes[1]); else if (pagina === 'minha-conta') mostrarConta(partes); else if (pagina === 'carrinho') mostrarCarrinho(); else if (pagina === 'arquetipos') document.title = 'Como você quer ser lembrado? — Hera Perfumes'; else document.title = 'Hera Perfumes — Perfumaria de grife';
+  if (pagina === 'produto') mostrarProduto(partes[1]); else if (pagina === 'pagamento') mostrarPagamento(partes[1]); else if (pagina === 'minha-conta') mostrarConta(partes); else if (pagina === 'carrinho') mostrarCarrinho(); else if (pagina === 'finalizar') mostrarFinalizar(); else if (pagina === 'arquetipos') document.title = 'Como você quer ser lembrado? — Hera Perfumes'; else document.title = 'Hera Perfumes — Perfumaria de grife';
   document.querySelectorAll('.pagina').forEach(function(el){el.classList.toggle('ativa', el.id === 'p-' + pagina);});
   document.body.classList.toggle('modo-campanha', pagina === 'arquetipos'); if (pagina === 'arquetipos' && window.fechaBusca) fechaBusca();
   document.querySelectorAll('nav.menu a[href^="#"], nav.menu a[data-pag]').forEach(function(a){
@@ -2965,7 +2997,7 @@ document.getElementById('esc-fundo').addEventListener('click',function(){ fechaE
 document.addEventListener('keydown',function(e){ if(e.key==='Escape' && !document.getElementById('escolha').hidden){ fechaEscolha(); try{ localStorage.removeItem('hera_volta'); }catch(x){} } });
 document.getElementById('esc-visitante').addEventListener('click',function(){
   fechaEscolha(); try{ localStorage.removeItem('hera_volta'); }catch(e){}
-  abreLista(true); mostraVisitante(true);
+  abreLista(false); location.hash='#finalizar';
 });
 document.getElementById('esc-entrar').addEventListener('click',function(){ fechaEscolha(); pedeLoginParaComprar(); setTimeout(function(){ abaConta('login'); },150); });
 document.getElementById('esc-criar').addEventListener('click',function(){
@@ -3098,7 +3130,7 @@ document.getElementById('conf-fechar').addEventListener('click',fechaConfirmacao
 document.getElementById('conf-fundo').addEventListener('click',fechaConfirmacao);
 document.getElementById('conf-editar').addEventListener('click',function(){
   fechaConfirmacao();
-  if(VISITANTE && !sessaoConta()){ mostraVisitante(true); return; } // compra sem conta: volta para o formulário do carrinho
+  if(VISITANTE && !sessaoConta()){ if(location.hash==='#finalizar') focaVisitante(); else location.hash='#finalizar'; return; } // compra sem conta: volta para a página de finalização
   pedeDadosParaComprar();
 });
 document.getElementById('conf-ok').addEventListener('click',function(){ pagarAgora('cartao'); });
@@ -3106,30 +3138,63 @@ document.getElementById('conf-pix').addEventListener('click',function(){ pagarAg
 
 /* ---- compra sem conta (visitante): formulário curto no carrinho ---- */
 var VISITANTE=null; // dados da compra sem conta (só quando a cliente não está conectada)
-var ROTULO_VIS='<svg viewBox="0 0 24 24" aria-hidden="true" style="width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Ir para o pagamento';
 function cpfOk(c){
   c=soNum(c); if(c.length!==11 || /^(\d)\1{10}$/.test(c)) return false;
   for(var t=9;t<11;t++){ var s=0; for(var i=0;i<t;i++) s+=Number(c[i])*(t+1-i); if(((s*10)%11)%10!==Number(c[t])) return false; }
   return true;
 }
 function emailOk(e){ return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(e||'').trim()); }
-// a conta que já está conectada nunca vê o formulário
+// a conta que já está conectada nunca vê o formulário de compra sem conta
 function estadoVisitante(){
-  var logado=!!sessaoConta(), f=document.getElementById('vis-form');
-  if(logado){ f.hidden=true; VISITANTE=null; }
-  document.getElementById('sel-aviso-login').hidden=logado || !f.hidden; // com o formulário aberto, o aviso é repetido
-  document.getElementById('sel-pagar').innerHTML=(!logado && !f.hidden)?ROTULO_VIS:ORIG_PAGAR;
+  var logado=!!sessaoConta();
+  if(logado) VISITANTE=null;
+  document.getElementById('sel-aviso-login').hidden=logado;
+  if(logado && location.hash==='#finalizar') location.hash='#carrinho';
 }
-function mostraVisitante(on){
+// página "Finalizar compra · sem criar conta" (#finalizar)
+function mostrarFinalizar(){
+  document.title='Finalizar compra — Hera Perfumes';
+  if(sessaoConta() || !SEL.length){ setTimeout(function(){ location.hash='#carrinho'; },0); return; }
+  restauraVisitante(); montaFinalizar();
+  if(lojaOnline() && !COTACAO) cotar();
+  focaVisitante(true);
+}
+function focaVisitante(soVazio){
   var f=document.getElementById('vis-form');
-  f.hidden=!on || !!sessaoConta();
-  estadoVisitante();
-  if(!f.hidden){
-    restauraVisitante();
-    var vazio=[].filter.call(f.querySelectorAll('input:not([type=checkbox])'),function(i){ return !i.value && i.name!=='complemento' && !i.closest('[hidden]'); })[0];
-    setTimeout(function(){ f.scrollIntoView({behavior:'smooth',block:'start'}); if(vazio) vazio.focus({preventScroll:true}); },60);
-  }
+  var vazio=[].filter.call(f.querySelectorAll('input:not([type=checkbox])'),function(i){ return !i.value && i.name!=='complemento' && i.name!=='cpf' && !i.closest('[hidden]'); })[0];
+  setTimeout(function(){ if(vazio) vazio.focus({preventScroll:!!soVazio}); else if(!soVazio) f.scrollIntoView({behavior:'smooth',block:'start'}); },80);
 }
+// resumo do pedido na página de finalização (mesmos valores do carrinho, vindos do servidor)
+function montaFinalizar(){
+  var box=document.getElementById('fin-itens'); if(!box) return;
+  var itens=itensSel();
+  box.innerHTML=itens.map(function(x){ var p=x.p;
+    return '<li>'+(FOTOS[p.id]?'<img src="'+FOTOS[p.id]+'" alt="">':'<span class="fin-sem-foto"></span>')+'<span class="fin-nome">'+esc(p.marca+' '+p.nome)+(p.vol?'<em>'+esc(p.vol)+(x.q>1?' · '+x.q+' unidades':'')+'</em>':'')+'</span><b>'+brl(p.preco*x.q)+'</b></li>'; }).join('');
+  var C=COTACAO, ok=C && !C.erro;
+  var fr=document.getElementById('fin-fretes');
+  if(ok && C.frete_ativo && C.frete_calculado && (C.fretes||[]).length){
+    fr.innerHTML='<p class="fin-sub">Entrega</p>'+(C.fretes||[]).map(function(x){ return '<label><input type="radio" name="fin-servico" value="'+x.id+'"'+(x.id===C.servico?' checked':'')+'><span class="fr-nome">'+esc(x.nome)+'<em>'+esc(prazoTxt(x.prazo))+'</em></span><b>'+(x.gratis?'Grátis':centavos(x.preco))+'</b></label>'; }).join('');
+  } else fr.innerHTML=ok && C.frete_ativo ? '<p class="fin-sub">Entrega</p><small class="muted">Digite o CEP ao lado para ver o frete.</small>' : '';
+  var d=document.getElementById('fin-desc'), partes=ok && C.descontos ? C.descontos.map(function(x){ return esc(x.nome)+': −'+centavos(x.valor); }) : [];
+  if(ok && C.pix && C.pix.desconto) partes.push('Desconto no Pix: −'+centavos(C.pix.desconto)+' (só nos perfumes)');
+  d.innerHTML=partes.join('<br>'); d.hidden=!partes.length;
+  document.getElementById('fin-pix').textContent=ok && C.pix ? centavos(C.pix.total) : (ok?'—':'calculando…');
+  document.getElementById('fin-pix-pct').textContent=ok && C.pix ? C.pix.pct+'% OFF' : '';
+  document.querySelector('#p-finalizar .tot-pix').hidden=ok && !C.pix;
+  document.getElementById('fin-cartao').textContent=ok ? centavos(C.cartao?C.cartao.total:C.total) : (C&&C.erro?'—':'calculando…');
+}
+document.getElementById('fin-fretes').addEventListener('change',function(e){
+  if(e.target.name!=='fin-servico') return;
+  SERVICO_FRETE=Number(e.target.value)||0; salvaSel(); cotarAgora();
+});
+document.getElementById('fin-pagar').addEventListener('click',function(){
+  if(!SEL.length){ location.hash='#carrinho'; return; }
+  var p=leVisitante(); if(!p) return;
+  if(COTACAO && COTACAO.frete_ativo && !COTACAO.frete_calculado){ document.getElementById('vis-msg').textContent='Aguarde: estamos calculando o frete para esse CEP.'; cotarAgora(); return; }
+  VISITANTE=p;
+  gaEv('begin_checkout',{currency:'BRL',value:gaItens().reduce(function(t,i){return t+i.price*i.quantity;},0),items:gaItens()});
+  abreConfirmacao(p);
+});
 // guarda o que foi digitado só neste aparelho (sessão do navegador), para não perder ao navegar pelo site
 function salvaVisitanteRascunho(){
   var f=document.getElementById('vis-form'), d={};
@@ -3185,7 +3250,7 @@ function leVisitante(){
 }
 (function(){
   var f=document.getElementById('vis-form');
-  f.addEventListener('submit',function(e){ e.preventDefault(); document.getElementById('sel-pagar').click(); });
+  f.addEventListener('submit',function(e){ e.preventDefault(); document.getElementById('fin-pagar').click(); });
   f.cpf.addEventListener('input',function(){ this.value=fmtCPF(this.value); });
   f.telefone.addEventListener('input',function(){ this.value=fmtTel(this.value); });
   f.cep.addEventListener('input',function(){ var c=soNum(this.value).slice(0,8); this.value=fmtCEP(c); if(c.length===8) cepVisitante(); });
