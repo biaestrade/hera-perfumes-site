@@ -1,5 +1,5 @@
-# Gera arquetipos/index.html e cofres/index.html a partir do index.html, para as landings abrirem em
-# heraevodiaperfumes.com.br/arquetipos e /cofres (sem o # no endereço).
+# Gera arquetipos/index.html e coffrets/index.html a partir do index.html, para as landings abrirem em
+# heraevodiaperfumes.com.br/arquetipos e /coffrets (sem o # no endereço).
 # Roda sozinho no GitHub a cada mudança no index.html (.github/workflows/arquetipos.yml).
 import pathlib, re
 raiz = pathlib.Path(__file__).resolve().parent.parent
@@ -9,10 +9,10 @@ PAGINAS = {
                  'Perfumaria de grife original, em até 12x no cartão. Encontre a fragrância que tem a sua cara.',
                  'arquetipos-compartilhar.jpg',
                  'Seis perfumes de grife sobre mármore, com a frase Como você quer ser lembrado?'),
-  'cofres': ('Cofres de grife para presentear — Hera Perfumes',
-             'Cofres das grandes casas da perfumaria, na caixa da própria grife. Originais, em até 12x no cartão.',
+  'coffrets': ('Coffrets de grife para presentear — Hera Perfumes',
+             'Coffrets das grandes casas da perfumaria, na caixa da própria grife. Originais, em até 12x no cartão.',
              'cofres-compartilhar.jpg',
-             'Dois cofres de perfume Calvin Klein abertos sobre a mesa'),
+             'Dois coffrets de perfume Calvin Klein abertos sobre a mesa'),
 }
 for slug, (TITULO, DESC, IMG, ALT) in PAGINAS.items():
     html = re.sub(r'<head>', '<head>\n<base href="/">', base, count=1)
