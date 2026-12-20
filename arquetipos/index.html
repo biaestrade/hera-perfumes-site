@@ -2758,7 +2758,7 @@ document.addEventListener('click', function(e){
 
 /* ---- Pop-up "Receba nossas promoções" ---- */
 (function(){
-  var NEWS_ATRASO=3000; // aparece 3 segundos depois que a pessoa entra no site; depois só volta em 7 dias
+  var NEWS_ATRASO=3000; // aparece 3 segundos depois que a pessoa entra na home; uma vez por sessão
   var pop=document.getElementById('news'), fundo=document.getElementById('news-fundo');
   var form=document.getElementById('news-form'), msg=document.getElementById('news-msg');
   function le(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
@@ -2770,15 +2770,18 @@ document.addEventListener('click', function(e){
   document.addEventListener('keydown',function(e){ if(e.key==='Escape' && !pop.hidden) fecha(); });
   pop.addEventListener('click',function(e){ if(e.target.closest('a[href^="#"]')) fecha(); });
   document.querySelectorAll('[data-abre-news]').forEach(function(b){ b.addEventListener('click',abre); });
-  var visto=le('hera_news');
-  var naoMostrar = visto && (visto==='inscrito' || (Date.now()-Number(visto.split('-')[1]||0)) < 7*864e5); // fechou: volta só depois de 7 dias
-  // só na entrada: se a pessoa já foi para o carrinho, a finalização, o pagamento ou a conta, não interrompe
-  var rotaCompra=function(){ return /^#(carrinho|finalizar|pagamento|minha-conta)/.test(location.hash) || /[?&]pagamento=/.test(location.search) || document.body.classList.contains('lista-aberta') || !document.getElementById('escolha').hidden || !document.getElementById('conf').hidden; };
-  if(!naoMostrar && !rotaCompra()) setTimeout(function(){
-    if(rotaCompra()) return;
-    grava('hera_news','fechou-'+Date.now()); // marcado já ao aparecer: não volta a cada página nem a cada visita
+  // aparece só na página inicial (home), uma vez por sessão do navegador; quem já se inscreveu não vê mais
+  function leS(k){ try{ return sessionStorage.getItem(k); }catch(e){ return null; } }
+  function gravaS(k,v){ try{ sessionStorage.setItem(k,v); }catch(e){} }
+  var naHome=function(){ return /^\/?(index\.html)?$/.test(location.pathname) && /^(#|#inicio)?$/.test(location.hash) && !/[?&]pagamento=/.test(location.search) && !document.body.classList.contains('modo-campanha') && !document.body.classList.contains('lista-aberta'); };
+  var naoMostrar = le('hera_news')==='inscrito' || leS('hera_news_sessao');
+  if(!naoMostrar) setTimeout(function(){
+    if(!naHome() || leS('hera_news_sessao')) return;
+    gravaS('hera_news_sessao','1');
     abre();
   },NEWS_ATRASO);
+  // se a pessoa sair da home com o pop-up aberto, ele fecha sozinho
+  window.addEventListener('hashchange',function(){ if(!pop.hidden && !naHome()){ pop.hidden=true; fundo.hidden=true; } });
   form.addEventListener('submit',function(e){
     e.preventDefault();
     var d={nome:form.nome.value.trim(), email:form.email.value.trim(), aceite:form.aceite.checked, site:form.site.value, origem:'popup'};
