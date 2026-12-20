@@ -2761,7 +2761,8 @@ document.addEventListener('click', function(e){
   var form=document.getElementById('news-form'), msg=document.getElementById('news-msg');
   function le(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
   function grava(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
-  function abre(){ pop.hidden=false; fundo.hidden=false; var i=form.querySelector('input[name=nome]'); if(i) i.focus(); }
+  var origemNews='popup';
+  function abre(e){ origemNews=(e && e.currentTarget && e.currentTarget.closest && e.currentTarget.closest('footer'))?'rodape':'popup'; pop.hidden=false; fundo.hidden=false; var i=form.querySelector('input[name=nome]'); if(i) i.focus(); }
   function fecha(){ pop.hidden=true; fundo.hidden=true; if(!le('hera_news')) grava('hera_news','fechou-'+Date.now()); }
   document.getElementById('news-fechar').addEventListener('click',fecha);
   fundo.addEventListener('click',fecha);
@@ -2779,7 +2780,7 @@ document.addEventListener('click', function(e){
   },NEWS_ATRASO);
   form.addEventListener('submit',function(e){
     e.preventDefault();
-    var d={nome:form.nome.value.trim(), email:form.email.value.trim(), aceite:form.aceite.checked, site:form.site.value, origem:'popup'};
+    var d={nome:form.nome.value.trim(), email:form.email.value.trim(), aceite:form.aceite.checked, site:form.site.value, origem:origemNews};
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(d.email)){ msg.textContent='Confira o e-mail digitado.'; msg.className='erro'; return; }
     if(!d.aceite){ msg.textContent='Marque a caixinha para aceitar receber os e-mails.'; msg.className='erro'; return; }
     // o cadastro de promoções funciona mesmo com a loja online desligada: fala direto com o servidor da loja

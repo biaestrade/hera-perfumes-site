@@ -951,6 +951,13 @@ async function webhook(request, env, url, ctx) {
   const emailPagador = emailValido(pg.payer && pg.payer.email);
   if (emailPagador) await env.DB.prepare('UPDATE pedidos SET email_cliente = COALESCE(email_cliente, ?2) WHERE id = ?1').bind(pedidoId, emailPagador).run();
 
+  // Pix gerado e ainda não pago: guarda o vencimento e manda a lista "pix_aguardando" para o Painel logo
+  if (status === 'pendente' && atualizou.meta && atualizou.meta.changes > 0) {
+    const vence = Date.parse(pg.date_of_expiration || '');
+    if (Number.isFinite(vence)) await env.DB.prepare('UPDATE pedidos SET pix_expira_em = ?2 WHERE id = ?1').bind(pedidoId, new Date(vence).toISOString()).run().catch(() => {});
+    if (pedido.status !== 'pendente') painelLogo(env, ctx);
+  }
+
   // primeira vez que o pedido fica pago: avisa a Hera e confirma para a cliente (uma vez só)
   const virouPago = status.startsWith('aprovado') && !String(pedido.status || '').startsWith('aprovado')
     && atualizou.meta && atualizou.meta.changes > 0;
@@ -1073,10 +1080,16 @@ async function newsletter(request, env, ctx) {
   if (dados.aceite !== true) throw new Error('Para receber as promoções, aceite a política de privacidade.');
   if (dados.site) return { ok: true }; // campo escondido preenchido = robô; finge que deu certo
   const agora = new Date().toISOString();
+  // campos opcionais do cadastro rápido (só grava o que a pessoa digitou)
+  const tel = String(dados.telefone || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
+  if (tel && !/^\d{10,11}$/.test(tel)) throw new ErroCliente('Confira o celular com DDD (ou deixe em branco).');
+  const cidade = String(dados.cidade || '').trim().slice(0, 60), interesse = String(dados.interesse || '').trim().slice(0, 160);
   await env.DB.prepare(
-    `INSERT INTO newsletter (email, nome, origem, aceite_em, criado_em, ativo) VALUES (?1, ?2, ?3, ?4, ?4, 1)
-     ON CONFLICT(email) DO UPDATE SET nome = COALESCE(NULLIF(?2, ''), nome), ativo = 1, aceite_em = ?4`
-  ).bind(email, nome, String(dados.origem || 'site').slice(0, 30), agora).run();
+    `INSERT INTO newsletter (email, nome, origem, aceite_em, criado_em, ativo, telefone, cidade, interesse) VALUES (?1, ?2, ?3, ?4, ?4, 1, ?5, ?6, ?7)
+     ON CONFLICT(email) DO UPDATE SET nome = COALESCE(NULLIF(?2, ''), nome), ativo = 1, aceite_em = ?4,
+       telefone = COALESCE(?5, telefone), cidade = COALESCE(?6, cidade), interesse = COALESCE(?7, interesse)`
+  ).bind(email, nome, String(dados.origem || 'site').slice(0, 30), agora, tel || null, cidade || null, interesse || null).run();
+  painelLogo(env, ctx);
   paraPlanilha(env, ctx, { aba: 'newsletter', email, nome, origem: String(dados.origem || 'site').slice(0, 30) });
   await boasVindasNewsletter(env, ctx, email, nome);
   return { ok: true, mensagem: 'Pronto! Você vai receber nossas promoções no seu e-mail.' };
@@ -1715,6 +1728,16 @@ export async function conferePedidoPainel(env, agora = new Date()) {
   return 'sincronizado';
 }
 
+// Manda o hera-site-dados.json logo depois de um acontecimento (Pix gerado, cadastro rápido, envio),
+// no máximo 1 vez por minuto; o resto fica para a sincronização de 30 em 30 minutos.
+function painelLogo(env, ctx) {
+  const tarefa = (async () => {
+    const ult = await env.DB.prepare("SELECT em FROM sincronia WHERE nome = 'painel'").first().catch(() => null);
+    if (!(ult && Date.now() - Date.parse(ult.em) < 60_000)) await enviarDadosPainel(env);
+  })().catch(e => console.error('dados do painel', e && e.message));
+  if (ctx && ctx.waitUntil) ctx.waitUntil(tarefa); else return tarefa;
+}
+
 async function enviarDadosPainel(env) {
   if (!env.PLANILHA_URL || !env.PLANILHA_SEGREDO || !env.DB) return;
   const agora = Date.now(), iso = d => new Date(d).toISOString();
@@ -1746,6 +1769,34 @@ async function enviarDadosPainel(env) {
      ORDER BY criado_em DESC LIMIT 300`
   ).all()).results || [];
 
+  // Pix gerado e ainda não pago (últimos 3 dias, site oficial): sai ao ser pago, recusado, vencido ou excluído no /admin
+  const pixAg = (await env.DB.prepare(
+    `SELECT id, criado_em, email_cliente, entrega, itens, total_centavos, cupom, modo, pix_expira_em FROM pedidos
+     WHERE status = 'pendente' AND excluido_em IS NULL AND criado_em >= ?1
+       AND COALESCE(modo, '') = 'producao' AND itens NOT LIKE '%"id":"teste-%'
+       AND COALESCE(json_extract(entrega, '$.pagamento'), 'Pix') = 'Pix'
+     ORDER BY criado_em DESC LIMIT 200`
+  ).bind(iso(agora - 3 * 86400_000)).all().catch(() => ({ results: [] }))).results || [];
+  const pixAguardando = pixAg.map(p => {
+    let e = {}; try { e = JSON.parse(p.entrega || '{}') || {}; } catch (x) {}
+    // sem o vencimento do Mercado Pago, conta 24 horas a partir do pedido
+    const expira = p.pix_expira_em || iso(Date.parse(p.criado_em) + 86400_000);
+    return { pedido: p.id, nome: e.nome || '', email: p.email_cliente || '', telefone: String(e.telefone || '').replace(/\D/g, ''),
+      valor: (p.total_centavos || 0) / 100,
+      itens: (() => { try { return JSON.parse(p.itens || '[]').map(i => ({ nome: i.titulo || titulo(i.id), qtd: i.quantidade || 1, preco: (i.unitario_centavos || 0) / 100 })); } catch (x) { return []; } })(),
+      cupom: p.cupom || '', criado_em: p.criado_em, expira_em: expira, modo: p.modo || '' };
+  }).filter(p => Date.parse(p.expira_em) > agora);
+
+  // cadastro rápido ("Receba nossas promoções": pop-up e rodapé), separado do cadastro completo de clientes
+  // (fica de fora quem marcou promoções no cadastro completo, em Minha conta ou na compra sem conta, e os testes)
+  const NOME_ORIGEM = { popup: 'pop-up', rodape: 'rodapé' };
+  const rap = (await env.DB.prepare(
+    `SELECT email, nome, origem, criado_em, ativo, telefone, cidade, interesse FROM newsletter
+     WHERE COALESCE(origem, '') NOT IN ('cadastro', 'minha conta', 'compra sem conta', 'teste') ORDER BY criado_em DESC LIMIT 1000`
+  ).all().catch(() => ({ results: [] }))).results || [];
+  const cadastrosRapidos = rap.map(c => ({ nome: c.nome || '', email: c.email, telefone: c.telefone || '', cidade: c.cidade || '',
+    interesse: c.interesse || '', promocoes: !!c.ativo, origem: NOME_ORIGEM[c.origem] || c.origem || 'site', criado_em: c.criado_em }));
+
   // códigos promocionais ativos e dentro da validade (o Painel marca "no site" sozinho)
   const hojeBr = new Date(agora - 3 * 3600e3).toISOString().slice(0, 10);
   const cuponsAtivos = ((await env.DB.prepare(
@@ -1770,6 +1821,8 @@ async function enviarDadosPainel(env) {
       const total = itens.reduce((t, i) => t + ((produtos.get(i.id) || {}).precoCentavos || 0) * (i.quantidade || 1), 0);
       return { email: c.email, nome: c.nome || '', telefone: c.telefone || '', atualizado_em: c.atualizado_em, cupom: c.cupom || '', itens: itens.map(i => `${i.quantidade}x ${titulo(i.id)}`).join(' | '), valor: total / 100 };
     }),
+    pix_aguardando: pixAguardando,
+    cadastros_rapidos: cadastrosRapidos,
     checkouts: chk.map(p => ({ pedido: p.id, criado_em: p.criado_em, status: p.status, email: p.email_cliente || '', ...entregaNome(p.entrega), itens: resumo(p.itens), valor: (p.total_centavos || 0) / 100, cupom: p.cupom || '', modo: p.modo })),
     pedidos: ped.map(p => ({ pedido: p.id, canal: 'Site', pago_em: p.pago_em || '', status: p.status, envio: p.status_envio || 'aguardando', transportadora: p.transportadora || '', rastreio: p.rastreio_codigo || '', rastreio_url: p.rastreio_url || '', enviado_em: p.enviado_em || '', entregue_em: p.entregue_em || '', modo: p.modo,
       ...entregaNome(p.entrega), email: p.email_cliente || '', valor: (p.total_centavos || 0) / 100,
@@ -1802,7 +1855,7 @@ async function enviarDadosPainel(env) {
   }
   await env.DB.prepare('INSERT OR REPLACE INTO sincronia (nome, em, ok, resultado) VALUES (?1, ?2, ?3, ?4)')
     .bind('painel', new Date().toISOString(), ok ? 1 : 0,
-      `${r.status} ${ok ? 'ok' : txt.slice(0, 200)} · ${dados.cadastros.length} cadastros, ${dados.pedidos.length} pedidos · ${cuponsMsg}`).run().catch(() => {});
+      `${r.status} ${ok ? 'ok' : txt.slice(0, 200)} · ${dados.cadastros.length} cadastros, ${dados.pedidos.length} pedidos, ${dados.pix_aguardando.length} Pix aguardando, ${dados.cadastros_rapidos.length} cadastros rápidos · ${cuponsMsg}`).run().catch(() => {});
   if (!ok) throw new Error('Apps Script respondeu ' + r.status + ' ' + txt.slice(0, 200));
 }
 
@@ -2375,10 +2428,7 @@ async function webhookSuperFrete(request, env, ctx) {
   if (!p) return new Response('ok'); // etiqueta feita fora do site, pedido já entregue ou não pago
   if (await aplicarStatusSuperFrete(env, p, d, ctx)) {
     // o Painel move o cartão sozinho: manda o hera-site-dados.json logo (no máximo 1 vez por minuto)
-    ctx.waitUntil((async () => {
-      const ult = await env.DB.prepare("SELECT em FROM sincronia WHERE nome = 'painel'").first().catch(() => null);
-      if (!(ult && Date.now() - Date.parse(ult.em) < 60_000)) await enviarDadosPainel(env);
-    })().catch(e => console.error('dados do painel', e && e.message)));
+    painelLogo(env, ctx);
   }
   return new Response('ok');
 }

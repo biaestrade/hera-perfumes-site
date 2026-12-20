@@ -60,6 +60,12 @@ Menu lateral (Pedidos, Vendas por código, Representantes, Integrações), núme
 
 Em **Representantes** (/admin/representantes): números do mês no topo (ativos, vendido com código, comissão e quanto falta pagar) e uma lista com uma linha por representante (nome e login, códigos, vendas do mês, a receber e situação do acesso). Toque numa linha para ver contato, vendas, comissões pagas e os botões (marcar comissão como paga, editar, mandar link de nova senha, desativar).
 
+### Listas novas no hera-site-dados.json (Painel da Hera)
+
+- **`pix_aguardando`**: Pix gerado e ainda não pago, dos últimos 3 dias, só do site oficial. Sai da lista quando é pago (entra em `pedidos`), recusado, vencido ou excluído no /admin. O vencimento (`expira_em`) vem do Mercado Pago; sem ele, conta 24 horas a partir do pedido.
+- **`cadastros_rapidos`**: quem se cadastrou pelo **cadastro rápido "Receba nossas promoções"** (pop-up que abre sozinho e botão no rodapé do site). Ficam de fora quem marcou promoções no cadastro completo, em Minha conta ou na compra sem conta. Telefone, cidade e interesse são opcionais e o formulário de hoje não pede: ficam vazios até o formulário ganhar esses campos.
+- O arquivo é mandado na hora quando um Pix é gerado e quando alguém faz o cadastro rápido (no máximo 1 vez por minuto), além da sincronização de 30 em 30 minutos. Precisa da migração 0025 no banco.
+
 ### Pop-up de promoções
 
 Aparece uma vez só, 3 segundos depois que a pessoa entra no site, e não volta por 7 dias (nem a cada página). Não aparece se a pessoa já estiver no carrinho, na finalização, no pagamento ou em Minha conta.
