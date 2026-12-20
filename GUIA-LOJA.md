@@ -46,6 +46,20 @@ Quem **já tem conta e está logado** continua exatamente como antes (dados salv
 - **Os preços**: o servidor sempre recalcula pelo `produtos.json`. Mesmo que alguém altere o preço no navegador, não adianta nada.
 - **Os cupons** ficam no banco de dados do Cloudflare, **não** no GitHub. O repositório do site é público, e qualquer pessoa poderia ver os códigos.
 
+### Volta do pagamento (Pix)
+
+Quando a cliente volta do Mercado Pago, o site **não confia no endereço da volta**: ele pergunta ao servidor (`/api/pedido-status`) se o pedido já foi pago.
+- Pix gerado e ainda não pago: a página mostra **"Seu pedido ainda não foi pago."**, o carrinho continua guardado e a página confere sozinha de 5 em 5 segundos (por até 10 minutos).
+- Assim que o Mercado Pago avisa o pagamento, a página muda para **"Obrigada! Seu pedido está confirmado."**, esvazia o carrinho e conta a venda nos anúncios.
+
+### Painel /admin
+
+Menu lateral (Pedidos, Vendas por código, Representantes, Integrações), números do mês no topo e a lista de pedidos com filtros por etapa (Aguardando, Em separação, Enviado, Entregue). Toque num pedido para abrir: itens, cliente, endereço, campos de entrega e os botões de Bling e SuperFrete. Depois de salvar, o painel volta aberto no mesmo pedido.
+
+### Pop-up de promoções
+
+Aparece uma vez só, 3 segundos depois que a pessoa entra no site, e não volta por 7 dias (nem a cada página). Não aparece se a pessoa já estiver no carrinho, na finalização, no pagamento ou em Minha conta.
+
 ### Onde fica cada coisa
 
 | O quê | Onde | Como trocar |

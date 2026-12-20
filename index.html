@@ -2612,11 +2612,13 @@ window.addEventListener('hashchange', function(){ setTimeout(gaPagina, 50); });
 /* ---- volta do Mercado Pago: ?pagamento=aprovado|pendente|recusado ---- */
 var PG = {
   aprovado: {eyebrow:'Pagamento aprovado', titulo:'Obrigada! Seu pedido está confirmado.', texto:'Você vai receber o comprovante do Mercado Pago no seu e-mail. Em Minha conta, você acompanha a separação e o rastreio da entrega.', icone:'<path d="M5 12.5l4.5 4.5L19 7.5"/>'},
-  pendente: {eyebrow:'Pagamento em análise', titulo:'Recebemos seu pedido.', texto:'O pagamento ainda está sendo processado (por exemplo, boleto ou Pix aguardando confirmação). Assim que ele for aprovado, a Hera fala com você pelo WhatsApp.', icone:'<circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 2"/>'},
+  pendente: {eyebrow:'Aguardando pagamento', titulo:'Seu pedido ainda não foi pago.', texto:'Se você gerou o Pix, pague no app do seu banco com o código copia e cola do Mercado Pago. Esta página confere sozinha e mostra a confirmação assim que o pagamento cair. O pedido só é confirmado depois do pagamento.', icone:'<circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 2"/>'},
   recusado: {eyebrow:'Pagamento não aprovado', titulo:'O pagamento não foi concluído.', texto:'Nenhum valor foi cobrado. Você pode tentar de novo com outro cartão ou forma de pagamento, ou falar com a Hera pelo WhatsApp.', icone:'<path d="M7 7l10 10M17 7L7 17"/>'}
 };
 var PG_PARAMS = {};
+var PG_CONFIRMADO = false; // só vira "confirmado" quando o servidor diz que o pedido foi pago
 function mostrarPagamento(st){
+  if (st === 'aprovado' && !PG_CONFIRMADO) st = 'pendente';
   var c = PG[st] || PG.pendente;
   document.getElementById('pg-selo').innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+c.icone+'</svg>';
   document.getElementById('pg-eyebrow').textContent = c.eyebrow;
@@ -2625,7 +2627,7 @@ function mostrarPagamento(st){
   var cod = PG_PARAMS.payment_id || PG_PARAMS.collection_id;
   var ped = PG_PARAMS.external_reference;
   document.getElementById('pg-codigo').textContent = (ped && ped !== 'null' ? 'Pedido ' + ped + (cod && cod !== 'null' ? ' · ' : '') : '') + (cod && cod !== 'null' ? 'Pagamento ' + cod : '');
-  var waMsg = 'Olá! ' + (st === 'aprovado' ? 'Acabei de pagar meu pedido pelo site.' : st === 'recusado' ? 'Tentei pagar pelo site e não deu certo.' : 'Fiz um pedido pelo site e o pagamento está em análise.') + (cod && cod !== 'null' ? ' Pagamento nº ' + cod + '.' : '');
+  var waMsg = 'Olá! ' + (st === 'aprovado' ? 'Acabei de pagar meu pedido pelo site.' : st === 'recusado' ? 'Tentei pagar pelo site e não deu certo.' : 'Fiz um pedido pelo site e o pagamento ainda não aparece como confirmado.') + (cod && cod !== 'null' ? ' Pagamento nº ' + cod + '.' : '');
   document.getElementById('pg-acoes').innerHTML =
     (st !== 'recusado' ? '<a class="btn" style="background:var(--bordo);color:var(--off)" href="#minha-conta">Acompanhar meu pedido</a>' : '') +
     (st === 'recusado' ? '<button type="button" class="btn btn-pagar" style="width:auto" data-abre-lista-pg>Tentar de novo</button>' : '<a class="btn btn-claro" style="background:var(--bordo);color:var(--off)" href="#catalogo">Voltar ao catálogo</a>') +
@@ -2638,9 +2640,30 @@ function mostrarPagamento(st){
   var q = new URLSearchParams(location.search), st = q.get('pagamento');
   if (!st) return;
   q.forEach(function(v, k){ PG_PARAMS[k] = v; });
-  if (st === 'aprovado') { SEL = []; CUPOM = ''; salvaSel(); }   // pedido pago: esvazia o carrinho
-  if (st === 'aprovado') { try { var gp = JSON.parse(localStorage.getItem('hera_ga_pedido') || sessionStorage.getItem('hera_ga_pedido') || 'null'); if (gp) { gaEv('purchase', {transaction_id: PG_PARAMS.external_reference || gp.pedido || '', currency: 'BRL', value: gp.valor, items: gp.itens}); if (GA_ON) { localStorage.removeItem('hera_ga_pedido'); sessionStorage.removeItem('hera_ga_pedido'); } } } catch(e) {} }
-  history.replaceState(null, '', location.pathname + '#pagamento/' + (PG[st] ? st : 'pendente'));
+  var lido = function(k){ try { return JSON.parse(localStorage.getItem(k) || sessionStorage.getItem(k) || 'null'); } catch(e) { return null; } };
+  var ref = PG_PARAMS.external_reference, vis = lido('hera_visitante_pedido'), gp0 = lido('hera_ga_pedido');
+  var pedido = ref && ref !== 'null' ? ref : (vis && vis.pedido) || (gp0 && gp0.pedido) || '';
+  // o endereço de volta nunca basta: quem confirma é o servidor (o Pix gerado e não pago volta como "pendente")
+  function confirmado(){
+    if (PG_CONFIRMADO) return; PG_CONFIRMADO = true;
+    SEL = []; CUPOM = ''; salvaSel();   // pedido pago: esvazia o carrinho
+    try { var gp = lido('hera_ga_pedido'); if (gp) { gaEv('purchase', {transaction_id: pedido || gp.pedido || '', currency: 'BRL', value: gp.valor, items: gp.itens}); if (GA_ON) { localStorage.removeItem('hera_ga_pedido'); sessionStorage.removeItem('hera_ga_pedido'); } } } catch(e) {}
+    if (/^#pagamento\//.test(location.hash)) { if (location.hash === '#pagamento/aprovado') mostrarPagamento('aprovado'); else location.hash = '#pagamento/aprovado'; }
+  }
+  var tentativas = 0;
+  function confere(){
+    if (!pedido || !API_LOJA || PG_CONFIRMADO) return;
+    fetch(API_LOJA + '/api/pedido-status?pedido=' + encodeURIComponent(pedido), {cache: 'no-store'})
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        if (j.status === 'pago') return confirmado();
+        if (j.status === 'recusado' && st !== 'pendente') { if (location.hash !== '#pagamento/recusado') location.hash = '#pagamento/recusado'; return; }
+        if (++tentativas < 120 && /^#pagamento\//.test(location.hash)) setTimeout(confere, 5000); // confere de 5 em 5 segundos por até 10 minutos
+      })
+      .catch(function(){ if (++tentativas < 120) setTimeout(confere, 8000); });
+  }
+  history.replaceState(null, '', location.pathname + '#pagamento/' + (st === 'recusado' ? 'recusado' : 'pendente'));
+  setTimeout(confere, 300);
 })();
 
 /* ---- carrega a lista oficial de produtos e monta o site ---- */
@@ -2733,7 +2756,7 @@ document.addEventListener('click', function(e){
 
 /* ---- Pop-up "Receba nossas promoções" ---- */
 (function(){
-  var NEWS_ATRASO=8000; // aparece depois de 8 segundos, uma vez só
+  var NEWS_ATRASO=3000; // aparece 3 segundos depois que a pessoa entra no site; depois só volta em 7 dias
   var pop=document.getElementById('news'), fundo=document.getElementById('news-fundo');
   var form=document.getElementById('news-form'), msg=document.getElementById('news-msg');
   function le(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
@@ -2747,7 +2770,13 @@ document.addEventListener('click', function(e){
   document.querySelectorAll('[data-abre-news]').forEach(function(b){ b.addEventListener('click',abre); });
   var visto=le('hera_news');
   var naoMostrar = visto && (visto==='inscrito' || (Date.now()-Number(visto.split('-')[1]||0)) < 7*864e5); // fechou: volta só depois de 7 dias
-  if(!naoMostrar && !/[?&]pagamento=/.test(location.search)) setTimeout(function(){ if(!document.body.classList.contains('lista-aberta')) abre(); },NEWS_ATRASO);
+  // só na entrada: se a pessoa já foi para o carrinho, a finalização, o pagamento ou a conta, não interrompe
+  var rotaCompra=function(){ return /^#(carrinho|finalizar|pagamento|minha-conta)/.test(location.hash) || /[?&]pagamento=/.test(location.search) || document.body.classList.contains('lista-aberta') || !document.getElementById('escolha').hidden || !document.getElementById('conf').hidden; };
+  if(!naoMostrar && !rotaCompra()) setTimeout(function(){
+    if(rotaCompra()) return;
+    grava('hera_news','fechou-'+Date.now()); // marcado já ao aparecer: não volta a cada página nem a cada visita
+    abre();
+  },NEWS_ATRASO);
   form.addEventListener('submit',function(e){
     e.preventDefault();
     var d={nome:form.nome.value.trim(), email:form.email.value.trim(), aceite:form.aceite.checked, site:form.site.value, origem:'popup'};

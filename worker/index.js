@@ -19,6 +19,7 @@
  *   POST /api/entrar        envia o link de entrada para o e-mail da cliente (também serve para "esqueci a senha")
  *   POST /api/entrar/confirmar  troca o link por uma sessão (a cliente fica conectada)
  *   GET  /api/minha-conta   pedidos da cliente conectada, com situação da entrega
+ *   GET  /api/pedido-status?pedido=ID  pago | aguardando | recusado (página de volta do Mercado Pago)
  *   POST /api/pedido-visitante  compra sem conta: dados de entrega no próprio pedido (mesmo cálculo e pagamento do /api/pagar)
  *   POST /api/visitante/criar-conta  convite depois da compra sem conta: escolhe a senha e confirma pelo e-mail do pedido
  *   POST /api/sair          desconecta
@@ -43,7 +44,7 @@
  * Os cupons ficam na tabela "cupons" do banco D1 (não no código, porque o repositório é público).
  */
 
-import { rotaRep, salvarRepresentante, adminRepresentantesHtml, paginaAdminRepresentantes, ADMIN_REP_CSS, representantesParaPainel, comissaoDaVenda, aplicarRepresentantesDoPainel } from './representantes.js';
+import { rotaRep, salvarRepresentante, adminRepresentantesHtml, paginaAdminRepresentantes, ADMIN_REP_CSS, molduraAdmin, representantesParaPainel, comissaoDaVenda, aplicarRepresentantesDoPainel } from './representantes.js';
 import { blingConfigurado, linkConectar, retornoBling, enviarPedidoBling, rodadaBling, notasParaPainel, statusBling, nomeSituacaoNfe, testarBling } from './bling.js';
 
 const MP_API = 'https://api.mercadopago.com';
@@ -122,7 +123,7 @@ export default {
           await env.DB.prepare('UPDATE pedidos SET superfrete_tentativas = 0, superfrete_erro = NULL WHERE id = ?1').bind(id).run();
           let msg = 'criada';
           try { const r = await etiquetaSuperFrete(env, id, true); if (!r) msg = 'nada'; } catch (e) { msg = 'erro'; }
-          return Response.redirect(new URL(`/admin?etiqueta=${encodeURIComponent(id)}&r=${msg}`, request.url).toString(), 303);
+          return Response.redirect(new URL(`/admin?etiqueta=${encodeURIComponent(id)}&r=${msg}#p-${encodeURIComponent(id)}`, request.url).toString(), 303);
         }
         case 'POST /api/superfrete/webhook':
           return await webhookSuperFrete(request, env, ctx);
@@ -142,7 +143,7 @@ export default {
           await env.DB.prepare('UPDATE pedidos SET bling_tentativas = 0, bling_erro = NULL WHERE id = ?1').bind(id).run();
           let msg = 'enviado';
           try { await enviarPedidoBling(env, id, await produtosOficiais(env)); await emailsNotaFiscal(env).catch(() => {}); } catch (e) { msg = 'erro'; }
-          return Response.redirect(new URL(`/admin?bling=${encodeURIComponent(id)}&r=${msg}`, request.url).toString(), 303);
+          return Response.redirect(new URL(`/admin?bling=${encodeURIComponent(id)}&r=${msg}#p-${encodeURIComponent(id)}`, request.url).toString(), 303);
         }
         case 'POST /api/newsletter':
           if (!cors) return json({ erro: 'Origem não permitida.' }, 403);
@@ -162,6 +163,13 @@ export default {
           // público e só leitura: {atualizado_em, precos: {id: {preco, preco_de, esgotado}}}. Erro: precos vazio (o site usa o produtos.json)
           const d = await precosPainel(env, ctx).catch(() => ({ atualizado_em: null, precos: {} }));
           return json({ atualizado_em: d.atualizado_em, precos: d.precos }, 200, { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=60' });
+        }
+        case 'GET /api/pedido-status': {
+          // página de volta do Mercado Pago: só diz se o pedido já foi pago (nada de dados da cliente)
+          const id = String(url.searchParams.get('pedido') || '').slice(0, 40);
+          const p = /^HERA-[\w-]+$/.test(id) ? await env.DB.prepare('SELECT status FROM pedidos WHERE id = ?1').bind(id).first() : null;
+          const st = !p ? 'desconhecido' : String(p.status || '').startsWith('aprovado') ? 'pago' : /^(recusado|estornado)$/.test(p.status) ? 'recusado' : 'aguardando';
+          return json({ status: st }, 200, { ...(cors || {}), 'Cache-Control': 'no-store' });
         }
         case 'GET /api/config':
           return json({ google_client_id: env.GOOGLE_CLIENT_ID || '' }, 200, { ...(cors || {}), 'Cache-Control': 'public, max-age=300' });
@@ -2412,63 +2420,144 @@ async function painelAdmin(request, env) {
          ORDER BY criado_em DESC LIMIT 200`).bind(...(filtroCodigo === 'sem' ? [] : [filtroCodigo]))
     : env.DB.prepare(`SELECT * FROM pedidos WHERE status LIKE 'aprovado%' OR status = 'pendente' ORDER BY criado_em DESC LIMIT 100`)
   ).all();
-  const reais = c => 'R$ ' + ((c || 0) / 100).toFixed(2).replace('.', ',');
+  const reais = c => 'R$ ' + ((c || 0) / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const dataBr = d => String(d || '').slice(0, 10).split('-').reverse().join('/');
   const resumo = await resumoPorCodigo(env).catch(() => []);
   const linkCod = c => '/admin?codigo=' + encodeURIComponent(c || 'sem');
-  const resumoHtml = `<div class="porcod"><h2>Vendas por código promocional</h2>${resumo.length ? `<table>
-    <tr><th>Código</th><th>Representante</th><th>Pedidos</th><th>Vendido</th><th>Desconto dado</th><th>Comissão</th><th>Última venda</th></tr>
+
+  // números do topo (só vendas pagas de verdade; pedidos de teste ficam de fora)
+  const mesAtual = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 7);
+  const k = await env.DB.prepare(
+    `SELECT COUNT(*) AS pedidos, SUM(COALESCE(valor_pago_centavos, total_centavos)) AS vendido,
+       SUM(CASE WHEN substr(COALESCE(pago_em, criado_em), 1, 7) = ?1 THEN 1 ELSE 0 END) AS pedidos_mes,
+       SUM(CASE WHEN substr(COALESCE(pago_em, criado_em), 1, 7) = ?1 THEN COALESCE(valor_pago_centavos, total_centavos) ELSE 0 END) AS vendido_mes,
+       SUM(CASE WHEN COALESCE(status_envio, 'aguardando') IN ('aguardando', 'separando') THEN 1 ELSE 0 END) AS a_enviar
+     FROM pedidos WHERE status LIKE 'aprovado%' AND COALESCE(modo, '') <> 'teste' AND itens NOT LIKE '%"id":"teste-%'`
+  ).bind(mesAtual).first().catch(() => ({}));
+  const pendentes = results.filter(p => p.status === 'pendente').length;
+  const kpis = `<div class="kpis">
+    <div class="kpi"><span>Vendido no mês</span><b>${reais(k.vendido_mes)}</b><small>${k.pedidos_mes || 0} pedido${k.pedidos_mes === 1 ? '' : 's'} pago${k.pedidos_mes === 1 ? '' : 's'}</small></div>
+    <div class="kpi${k.a_enviar ? ' alerta' : ''}"><span>Para enviar</span><b>${k.a_enviar || 0}</b><small>aguardando ou em separação</small></div>
+    <div class="kpi"><span>Pix aguardando</span><b>${pendentes}</b><small>pedidos ainda não pagos</small></div>
+    <div class="kpi"><span>Desde o início</span><b>${reais(k.vendido)}</b><small>${k.pedidos || 0} pedidos pagos</small></div>
+  </div>`;
+
+  // filtro por etapa da entrega (?envio=...)
+  const filtroEnvio = ENVIO[url.searchParams.get('envio')] ? url.searchParams.get('envio') : '';
+  const lista = filtroEnvio ? results.filter(p => (p.status_envio || 'aguardando') === filtroEnvio) : results;
+  const conta = e => results.filter(p => (p.status_envio || 'aguardando') === e).length;
+  const qsCod = filtroCodigo ? '&codigo=' + encodeURIComponent(filtroCodigo) : '';
+  const abas = `<nav class="abas" aria-label="Filtrar pedidos">
+    <a href="/admin${filtroCodigo ? '?codigo=' + encodeURIComponent(filtroCodigo) : ''}"${filtroEnvio ? '' : ' class="ativo"'}>Todos <em>${results.length}</em></a>
+    ${Object.entries(ENVIO).map(([e, nome]) => `<a href="/admin?envio=${e}${qsCod}"${filtroEnvio === e ? ' class="ativo"' : ''}>${nome} <em>${conta(e)}</em></a>`).join('')}
+  </nav>`;
+
+  const resumoHtml = `<section class="cartao" id="vendas"><h2>Vendas por código promocional</h2>${resumo.length ? `<div class="rolar"><table class="tabela porcod">
+    <thead><tr><th>Código</th><th>Representante</th><th>Pedidos</th><th>Vendido</th><th>Desconto dado</th><th>Comissão</th><th>Última venda</th></tr></thead><tbody>
     ${resumo.map(r => `<tr${(filtroCodigo === 'sem' ? !r.codigo : filtroCodigo === r.codigo) ? ' class="sel"' : ''}>
-      <td><a href="${linkCod(r.codigo)}">${r.codigo ? escHtml(r.codigo) : 'sem código'}</a></td><td>${escHtml(r.codigo ? r.representante || '-' : '-')}</td>
+      <td><a href="${linkCod(r.codigo)}">${r.codigo ? escHtml(r.codigo) : 'sem código'}</a></td><td>${escHtml(r.codigo ? r.representante || '—' : '—')}</td>
       <td>${r.pedidos}</td><td>${reais(r.vendido_centavos)}</td><td>${reais(r.desconto_centavos)}</td><td>${reais(r.comissao_centavos)}</td>
-      <td>${escHtml(String(r.ultima_venda || '').slice(0, 10).split('-').reverse().join('/'))}</td></tr>`).join('')}
-    <tr class="tot"><td>Total</td><td></td><td>${resumo.reduce((t, r) => t + r.pedidos, 0)}</td><td>${reais(resumo.reduce((t, r) => t + (r.vendido_centavos || 0), 0))}</td>
-      <td>${reais(resumo.reduce((t, r) => t + (r.desconto_centavos || 0), 0))}</td><td>${reais(resumo.reduce((t, r) => t + (r.comissao_centavos || 0), 0))}</td><td></td></tr>
-  </table>` : '<p>Ainda não há vendas pagas.</p>'}${filtroCodigo ? `<p class="filtro">Mostrando só os pedidos ${filtroCodigo === 'sem' ? 'sem código' : 'com o código <b>' + escHtml(filtroCodigo) + '</b>'} · <a href="/admin">ver todos</a></p>` : ''}</div>`;
-  const linhas = results.map(p => {
-    let itens = '';
-    try { itens = JSON.parse(p.itens).map(i => `${i.quantidade}x ${i.titulo}`).join('<br>'); } catch {}
+      <td>${escHtml(dataBr(r.ultima_venda))}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><td>Total</td><td></td><td>${resumo.reduce((t, r) => t + r.pedidos, 0)}</td><td>${reais(resumo.reduce((t, r) => t + (r.vendido_centavos || 0), 0))}</td>
+      <td>${reais(resumo.reduce((t, r) => t + (r.desconto_centavos || 0), 0))}</td><td>${reais(resumo.reduce((t, r) => t + (r.comissao_centavos || 0), 0))}</td><td></td></tr></tfoot>
+  </table></div>` : '<p class="info">Ainda não há vendas pagas.</p>'}</section>`;
+
+  const cpfFmt = c => String(c || '').replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
+  const linhas = lista.map(p => {
+    let itens = [];
+    try { itens = JSON.parse(p.itens).map(i => `${i.quantidade}× ${escHtml(i.titulo)}`); } catch {}
     let ent = null; try { ent = p.entrega ? JSON.parse(p.entrega) : null; } catch {}
-    const cpfFmt = c => String(c || '').replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
-    const entHtml = ent ? `<div class="ent"><b>Entregar para:</b> ${escHtml(ent.nome)}${ent.cpf ? ' · CPF ' + escHtml(cpfFmt(ent.cpf)) : ''} · WhatsApp ${escHtml(ent.telefone)}<br>${escHtml(ent.endereco)}</div>` : '';
-    const opc = Object.entries(ENVIO).map(([k, v]) => `<option value="${k}"${p.status_envio === k ? ' selected' : ''}>${v}</option>`).join('');
-    return `<form method="post" action="/api/admin/pedido" class="ped">
-      <input type="hidden" name="id" value="${escHtml(p.id)}">
-      <div class="cab"><b>${escHtml(p.id)}</b><span>${escHtml((p.criado_em || '').slice(0, 10))}</span><span class="st st-${escHtml(p.status)}">${escHtml(p.status)}</span><span>${reais(p.total_centavos)}</span></div>
-      <div class="itens">${itens}<br><small>${escHtml(p.email_cliente || 'sem e-mail')}${p.visitante ? ' · <b>compra sem conta</b>' : ''}${p.cupom ? ' · código ' + escHtml(p.cupom) : ''}</small>${entHtml}</div>
-      <div class="campos">
-        <label>Entrega<select name="status_envio">${opc}</select></label>
-        <label>Transportadora<input name="transportadora" value="${escHtml(p.transportadora || '')}" placeholder="Correios, Melhor Envio…"></label>
-        <label>Código de rastreio<input name="rastreio_codigo" value="${escHtml(p.rastreio_codigo || '')}"></label>
-        <label>Link do rastreio (opcional)<input name="rastreio_url" value="${escHtml(p.rastreio_url || '')}" placeholder="https://…"></label>
-        <label>Link da nota fiscal (opcional)<input name="nota_fiscal_url" value="${escHtml(p.nota_fiscal_url || '')}" placeholder="https://…"></label>
-        <button>Salvar</button>
-      </div>${blingLinha(p)}${superfreteLinha(p)}</form>`;
-  }).join('') || '<p>Nenhum pedido pago ainda.</p>';
+    const envio = p.status_envio || 'aguardando';
+    const pago = String(p.status || '').startsWith('aprovado');
+    const opc = Object.entries(ENVIO).map(([k2, v]) => `<option value="${k2}"${envio === k2 ? ' selected' : ''}>${v}</option>`).join('');
+    const tags = [p.visitante ? '<span class="tag">compra sem conta</span>' : '', p.cupom ? `<span class="tag">código ${escHtml(p.cupom)}</span>` : '', p.rastreio_codigo ? `<span class="tag">rastreio ${escHtml(p.rastreio_codigo)}</span>` : ''].join('');
+    const aberto = url.searchParams.get('ok') === p.id || url.searchParams.get('bling') === p.id || url.searchParams.get('etiqueta') === p.id;
+    return `<details class="ped" id="p-${escHtml(p.id)}"${aberto ? ' open' : ''}>
+      <summary>
+        <span class="p-id"><b>${escHtml(p.id)}</b><small>${escHtml(dataBr(p.criado_em))}</small></span>
+        <span class="p-cli"><b>${escHtml(ent && ent.nome ? ent.nome : (p.email_cliente || 'sem nome'))}</b><small>${itens.length} ${itens.length === 1 ? 'item' : 'itens'}${ent && ent.cidade ? ' · ' + escHtml(ent.cidade) + (ent.uf ? '/' + escHtml(ent.uf) : '') : ''}</small></span>
+        <span class="p-st"><span class="st st-${pago ? 'aprovado' : 'pendente'}">${pago ? 'Pago' : 'Aguardando Pix'}</span><span class="st st-${envio}">${ENVIO[envio] || envio}</span></span>
+        <span class="p-val">${reais(p.valor_pago_centavos || p.total_centavos)}</span>
+        <span class="p-seta" aria-hidden="true"></span>
+      </summary>
+      <form method="post" action="/api/admin/pedido" class="p-corpo">
+        <input type="hidden" name="id" value="${escHtml(p.id)}">
+        <div class="p-info">
+          <div><h4>Itens</h4><p>${itens.join('<br>') || '—'}</p>${tags ? `<p class="tags">${tags}</p>` : ''}</div>
+          <div><h4>Cliente</h4><p>${escHtml(p.email_cliente || 'sem e-mail')}${ent ? `<br>WhatsApp ${escHtml(String(ent.telefone || '—').replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3'))}${ent.cpf ? '<br>CPF ' + escHtml(cpfFmt(ent.cpf)) : ''}` : ''}</p></div>
+          <div><h4>Entregar em</h4><p>${ent ? escHtml(ent.endereco || '—') : '—'}</p></div>
+        </div>
+        <div class="campos">
+          <label><span>Etapa da entrega</span><select name="status_envio">${opc}</select></label>
+          <label><span>Transportadora</span><input name="transportadora" value="${escHtml(p.transportadora || '')}" placeholder="Correios, Loggi…"></label>
+          <label><span>Código de rastreio</span><input name="rastreio_codigo" value="${escHtml(p.rastreio_codigo || '')}"></label>
+          <label><span>Link do rastreio <i>(opcional)</i></span><input name="rastreio_url" value="${escHtml(p.rastreio_url || '')}" placeholder="https://…"></label>
+          <label><span>Nota fiscal <i>(link, opcional)</i></span><input name="nota_fiscal_url" value="${escHtml(p.nota_fiscal_url || '')}" placeholder="https://…"></label>
+        </div>
+        <div class="p-rodape">${blingLinha(p)}${superfreteLinha(p)}<button class="salvar">Salvar alterações</button></div>
+      </form>
+    </details>`;
+  }).join('') || `<p class="vazio">${filtroEnvio ? 'Nenhum pedido nesta etapa.' : 'Nenhum pedido pago ainda.'}</p>`;
+
   const bs = await statusBling(env);
   const blingBox = !bs.configurado
-    ? `<div class="bling">Bling: faltam os segredos <b>BLING_CLIENT_ID</b> e <b>BLING_CLIENT_SECRET</b> no Cloudflare.</div>`
+    ? `<div class="integ"><div><b>Bling</b><span class="st st-off">não configurado</span></div><p>Faltam os segredos <b>BLING_CLIENT_ID</b> e <b>BLING_CLIENT_SECRET</b> no Cloudflare.</p></div>`
     : bs.conectado
-      ? `<div class="bling ok2">Bling conectado desde ${escHtml((bs.conectado_em || '').slice(0, 16).replace('T', ' '))} · nota automática: <b>${bs.emissao_automatica ? 'ligada' : 'desligada'}</b>${bs.ncm ? '' : ' · <b>falta o NCM (BLING_NCM)</b>'} · <a href="/api/bling/conectar">reconectar</a></div>`
-      : `<div class="bling">${bs.aviso ? escHtml(bs.aviso) + '<br>' : ''}<a class="btn" href="/api/bling/conectar">Conectar Bling</a></div>`;
+      ? `<div class="integ"><div><b>Bling</b><span class="st st-ok">conectado</span></div><p>Desde ${escHtml(dataBr(bs.conectado_em))} · nota automática <b>${bs.emissao_automatica ? 'ligada' : 'desligada'}</b>${bs.ncm ? '' : ' · <b>falta o NCM (BLING_NCM)</b>'}</p><a class="btn mini borda" href="/api/bling/conectar">Reconectar</a></div>`
+      : `<div class="integ"><div><b>Bling</b><span class="st st-pendente">desconectado</span></div><p>${bs.aviso ? escHtml(bs.aviso) : 'Entre com a conta do Bling da Hera.'}</p><a class="btn mini" href="/api/bling/conectar">Conectar Bling</a></div>`;
   const sfAviso = await avisoSuperFrete(env);
-  const sfBox = !env.SUPERFRETE_TOKEN ? '' : `<form method="post" action="/api/superfrete/ligar-aviso" class="bling${sfAviso ? ' ok2' : ''}">SuperFrete: aviso automático de envio <b>${sfAviso ? 'ligado' : 'desligado'}</b>${sfAviso ? ' (o status muda na hora em que a etiqueta é postada ou entregue)' : ' (sem ele, o status muda na conferência de 30 em 30 minutos)'} · <button class="mini">${sfAviso ? 'Ligar de novo' : 'Ligar aviso automático da SuperFrete'}</button>${url.searchParams.get('aviso_sf') ? (url.searchParams.get('aviso_sf') === 'erro' ? ' <b class="er">não consegui ligar agora, tente de novo</b>' : ' <b>ligado!</b>') : ''}</form>`;
+  const sfR = url.searchParams.get('aviso_sf');
+  const sfBox = !env.SUPERFRETE_TOKEN ? '' : `<form method="post" action="/api/superfrete/ligar-aviso" class="integ"><div><b>SuperFrete</b><span class="st ${sfAviso ? 'st-ok' : 'st-pendente'}">aviso ${sfAviso ? 'ligado' : 'desligado'}</span></div><p>${sfAviso ? 'O status muda na hora em que a etiqueta é postada ou entregue.' : 'Sem o aviso, o status muda na conferência de 30 em 30 minutos.'}${sfR ? (sfR === 'erro' ? ' <b class="er">Não consegui ligar agora, tente de novo.</b>' : ' <b>Ligado!</b>') : ''}</p><button class="mini${sfAviso ? ' borda' : ''}">${sfAviso ? 'Ligar de novo' : 'Ligar aviso automático'}</button></form>`;
   const blingMsg = url.searchParams.get('bling') ? `<p class="ok">Pedido ${escHtml(url.searchParams.get('bling'))}: ${url.searchParams.get('r') === 'erro' ? 'o Bling recusou de novo (veja o motivo no pedido)' : 'enviado para o Bling'}.</p>` : '';
   const aviso = blingMsg + (url.searchParams.get('ok') ? `<p class="ok">Pedido ${escHtml(url.searchParams.get('ok'))} atualizado${url.searchParams.get('email') ? ' e e-mail enviado para a cliente' : ''}.</p>` : '');
-  const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>Painel Hera — pedidos</title><style>
-body{font-family:Montserrat,Arial,sans-serif;background:#FBF7F2;color:#3B0B18;margin:0;padding:24px}h1{font-family:Georgia,serif;font-weight:400}
-.ped{background:#fff;border:1px solid #eadfd8;border-radius:14px;padding:16px;margin:0 0 14px}.cab{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-bottom:8px}
-.st{padding:2px 10px;border-radius:999px;background:#f3e6e9;font-size:12px}.st-aprovado{background:#dff2e5;color:#1f6b3a}.itens{font-size:14px;margin-bottom:10px}
-.campos{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));align-items:end}label{display:grid;gap:4px;font-size:12px}
-input,select{min-height:38px;border:1px solid #d9cbc4;border-radius:8px;padding:0 10px;font:inherit}button{min-height:40px;border:0;border-radius:999px;background:#3B0B18;color:#fff;font:inherit;cursor:pointer}
-.ok{background:#dff2e5;color:#1f6b3a;padding:10px 14px;border-radius:10px}
-.porcod{background:#fff;border:1px solid #eadfd8;border-radius:14px;padding:16px;margin:0 0 16px;overflow-x:auto}.porcod h2{font-family:Georgia,serif;font-weight:400;font-size:20px;margin:0 0 10px}
-.porcod table{border-collapse:collapse;width:100%;font-size:14px;min-width:640px}.porcod th,.porcod td{text-align:left;padding:8px 10px;border-bottom:1px solid #f0e6e0}
-.porcod th{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#88072B}.porcod td:nth-child(n+3),.porcod th:nth-child(n+3){text-align:right}
-.porcod tr.sel td{background:#fbf0f2;font-weight:600}.porcod tr.tot td{font-weight:700;border-bottom:0}.porcod a{color:#88072B;font-weight:600}.porcod .filtro{margin:12px 0 0;font-size:14px}.bling{background:#fff;border:1px solid #eadfd8;border-radius:12px;padding:12px 14px;margin:0 0 14px;font-size:14px}.bling.ok2{border-color:#bfe3cb}.btn{display:inline-block;margin-top:6px;background:#3B0B18;color:#fff;padding:8px 16px;border-radius:999px;text-decoration:none}.bl{margin-top:10px;font-size:13px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}.bl .er{color:#9a1c1c}.bl button,.bling .mini{min-height:30px;padding:0 14px;font-size:12px}.bling .er{color:#9a1c1c}.ent{margin-top:8px;font-size:13px;background:#fbf7f2;border-radius:8px;padding:8px 10px}${ADMIN_REP_CSS}</style></head><body>
-<h1>Pedidos · Hera Perfumes</h1>${blingBox}${sfBox}${resumoHtml}<div id="representantes">${await adminRepresentantesHtml(env, helpersRep()).catch(e => '<p>Representantes: ' + escHtml(e.message) + '</p>')}</div><p>Com a etiqueta paga na SuperFrete, o código de rastreio entra sozinho no pedido e a cliente vê em "Minha conta". Quando a SuperFrete marcar como postada, o pedido vira <b>Enviado</b> e a cliente recebe um e-mail (uma vez só); quando marcar entregue, vira <b>Entregue</b>. Com o aviso automático ligado isso acontece na hora; sem ele, em até 30 minutos. O site nunca volta uma etapa nem desfaz o que você marcou à mão mais à frente.</p>${aviso}${linhas}</body></html>`;
+  const filtroTxt = filtroCodigo ? `<p class="filtro">Mostrando só os pedidos ${filtroCodigo === 'sem' ? 'sem código' : 'com o código <b>' + escHtml(filtroCodigo) + '</b>'} · <a href="/admin">ver todos</a></p>` : '';
+  const conteudo = `<header class="cabeca"><div><h1>Pedidos</h1><p>Pedidos pagos e Pix aguardando, do mais novo para o mais antigo.</p></div></header>
+    ${aviso}${kpis}
+    <section class="cartao"><h2>Lista de pedidos <small>toque num pedido para abrir</small></h2>${filtroTxt}${abas}<div class="lista">${linhas}</div>
+      <p class="info ajuda">Com a etiqueta paga na SuperFrete, o código de rastreio entra sozinho no pedido e a cliente vê em "Minha conta". Postada vira <b>Enviado</b> (com e-mail para a cliente, uma vez só); entregue vira <b>Entregue</b>. O site nunca volta uma etapa nem desfaz o que você marcou à mão mais à frente.</p></section>
+    ${resumoHtml}
+    <div class="duas"><section class="cartao" id="integracoes"><h2>Integrações</h2>${blingBox}${sfBox}</section>
+    <section class="cartao" id="representantes">${await adminRepresentantesHtml(env, helpersRep()).catch(e => '<p>Representantes: ' + escHtml(e.message) + '</p>')}</section></div>`;
+  const html = molduraAdmin({ titulo: 'Pedidos', ativo: 'pedidos', conteudo, css: ADMIN_PEDIDOS_CSS });
   return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
+
+const ADMIN_PEDIDOS_CSS = `
+.abas{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}
+.abas a{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;border:1px solid #EADFD8;text-decoration:none;color:#3B0B18;font-weight:600;font-size:13px;background:#fff}
+.abas a em{font-style:normal;background:#F3E6E9;border-radius:999px;padding:1px 8px;font-size:11px}
+.abas a.ativo{background:#3B0B18;color:#fff;border-color:#3B0B18}.abas a.ativo em{background:rgba(255,255,255,.2)}
+.lista{display:flex;flex-direction:column;gap:10px}
+.ped{border:1px solid #EADFD8;border-radius:14px;background:#fff;overflow:hidden}.ped[open]{border-color:#C9A9B1;box-shadow:0 6px 20px rgba(59,11,24,.06)}
+.ped summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:200px minmax(0,1fr) auto 110px 20px;gap:14px;align-items:center;padding:14px 16px}
+.ped summary::-webkit-details-marker{display:none}.ped summary:hover{background:#FCF8F5}
+.ped summary small{display:block;color:#7A4B56;font-size:12px;margin-top:2px;font-weight:400}
+.p-cli b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.p-st{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.p-val{text-align:right;font-weight:700;font-size:15px}
+.p-seta{display:block;width:10px;height:10px;justify-self:center;border-right:2px solid #88072B;border-bottom:2px solid #88072B;transform:translateY(-3px) rotate(45deg);transition:transform .2s}
+.ped[open] .p-seta{transform:translateY(3px) rotate(225deg)}
+.p-id b{white-space:nowrap}
+.p-corpo{border-top:1px solid #F0E6E0;padding:16px;background:#FDFBF9}
+.p-info{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-bottom:16px}
+.p-info h4{margin:0 0 4px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#88072B}.p-info p{margin:0;line-height:1.5}
+.tags{margin-top:8px!important;display:flex;gap:6px;flex-wrap:wrap}.tag{background:#F3E6E9;border-radius:6px;padding:2px 8px;font-size:12px}
+.campos{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));align-items:end}@media (min-width:1180px){.campos{grid-template-columns:repeat(5,minmax(0,1fr))}}
+.campos label>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}label i{font-style:normal;font-weight:400}
+.p-rodape{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:flex-end;margin-top:14px;padding-top:14px;border-top:1px dashed #EADFD8}
+.p-rodape .bl{margin-right:auto;display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:13px}.p-rodape .bl+.bl{margin-right:0}
+.er{color:#9a1c1c}.vazio{padding:24px;text-align:center;color:#7A4B56;background:#FCF8F5;border-radius:12px;margin:0}
+.ajuda{margin:16px 0 0}.filtro{margin:0 0 12px}
+.porcod td:nth-child(n+3),.porcod th:nth-child(n+3){text-align:right}.porcod{min-width:680px}.porcod tr.sel td{background:#FBF0F2;font-weight:600}
+.porcod tfoot td{font-weight:700;border-bottom:0;border-top:2px solid #EADFD8}.porcod a{font-weight:600}
+.duas{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}.duas .cartao{margin:0}
+.integ{display:grid;gap:6px;padding:12px 0;border-bottom:1px solid #F0E6E0}.integ:last-child{border-bottom:0}
+.integ>div{display:flex;gap:10px;align-items:center}.integ p{margin:0;color:#7A4B56;font-size:13px}.integ .btn,.integ button{justify-self:start}
+#representantes h2{font-size:21px;margin:0 0 8px}#representantes .info{margin:0 0 14px}
+@media (max-width:860px){
+  .ped summary{grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;padding:12px 14px}
+  .p-id{grid-column:1}.p-val{grid-column:2;grid-row:1}.p-cli{grid-column:1/3}.p-st{grid-column:1/3;justify-content:flex-start}.p-seta{display:none}
+  .p-rodape{justify-content:stretch}.p-rodape .salvar{width:100%}
+}`;
 
 async function salvarAdmin(request, env) {
   if (!senhaAdminOk(request, env)) return pedeSenha();
@@ -2494,7 +2583,7 @@ async function salvarAdmin(request, env) {
   if (envio === 'enviado' && antes.status_envio !== 'enviado' && antes.email_cliente) {
     try { avisou = await emailPedidoEnviado(env, id, propria); } catch { avisou = false; }
   }
-  return Response.redirect(`${propria}/admin?ok=${encodeURIComponent(id)}${avisou ? '&email=1' : ''}`, 303);
+  return Response.redirect(`${propria}/admin?ok=${encodeURIComponent(id)}${avisou ? '&email=1' : ''}#p-${encodeURIComponent(id)}`, 303);
 }
 
 

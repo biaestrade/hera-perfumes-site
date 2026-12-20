@@ -307,8 +307,8 @@ export async function adminRepresentantesHtml(env, h) {
   const reps = (await env.DB.prepare('SELECT ativo, precisa_cadastro, senha_hash FROM representantes').all().catch(() => ({ results: null }))).results;
   if (!reps) return '';
   const ativos = reps.filter(r => r.ativo).length, primeiro = reps.filter(r => r.ativo && r.precisa_cadastro).length;
-  return `<div class="reps"><h2>Representantes</h2><p class="info">${reps.length} cadastrados · ${ativos} ativos${primeiro ? ' · ' + primeiro + ' aguardando o 1º acesso' : ''}</p>
-    <a class="btn" href="/admin/representantes">Ver representantes</a></div>`;
+  return `<h2>Representantes</h2><p class="info">${reps.length} cadastrados · ${ativos} ativos${primeiro ? ' · ' + primeiro + ' aguardando o 1º acesso' : ''}</p>
+    <a class="btn" href="/admin/representantes">Ver representantes</a>`;
 }
 
 // Página /admin/representantes: ficha de cada representante + controles
@@ -378,32 +378,10 @@ export async function paginaAdminRepresentantes(request, env, h) {
     </details>`;
   }).join('');
 
-  const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>Representantes · Painel Hera</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Montserrat:wght@400;500;600&display=swap" rel="stylesheet">
-<style>
-body{font-family:Montserrat,Arial,sans-serif;background:#F6F6F3;color:#3B0B18;margin:0;padding:24px 16px 48px}main{max-width:1180px;margin:0 auto}
-h1,h2,h3{font-family:Marcellus,Georgia,serif;font-weight:400;margin:0}h1{font-size:30px}h2{font-size:22px;margin:28px 0 12px}
-.topo{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:baseline;justify-content:space-between;margin-bottom:8px}.topo a{color:#88072B;font-weight:600;font-size:14px}
-.sub{color:#7A4B56;font-size:14px;margin:4px 0 18px}
-.grade{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
-.ficha{background:#fff;border:1px solid #E8DCDD;border-radius:16px;padding:16px 18px;border-top:4px solid #B88F3F}.ficha.off{opacity:.6;border-top-color:#ccc}
-.ficha header{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin-bottom:10px}.ficha h3{font-size:20px;flex:1 1 100%}
-.ficha dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;margin:0;font-size:14px}.ficha dt{color:#7A4B56;font-size:12px;padding-top:2px}.ficha dd{margin:0;word-break:break-word}
-.ficha a{color:#88072B}
-.st{padding:2px 10px;border-radius:999px;background:#f3e6e9;font-size:12px}.st-aprovado{background:#dff2e5;color:#1f6b3a}.st-aguarda{background:#F5EBCA;color:#3B0B18}.st-off{background:#eee;color:#666}
-.campos{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));align-items:end}label{display:grid;gap:4px;font-size:12px}
-input,select{min-height:38px;border:1px solid #d9cbc4;border-radius:8px;padding:0 10px;font:inherit;background:#fff}
-button,.btn{min-height:40px;border:0;border-radius:999px;background:#3B0B18;color:#fff;font:inherit;cursor:pointer;padding:0 18px}
-.ok{background:#dff2e5;color:#1f6b3a;padding:10px 14px;border-radius:10px;word-break:break-word}
-${ADMIN_REP_CSS}
-</style></head><body><main>
-<div class="topo"><h1>Representantes</h1><a href="/admin">← Pedidos</a></div>
-<p class="sub">Login e senha inicial vêm do Painel da Hera. No 1º acesso em <b>heraevodiaperfumes.com.br/representante</b>, o representante cadastra CPF, e-mail e WhatsApp e troca a senha. Comissão de ${nomeMes(mes)} e totais contam só vendas pagas (estorno e recusa não entram).</p>
+  const conteudo = `<header class="cabeca"><div><h1>Representantes</h1><p>Login e senha inicial vêm do Painel da Hera. No 1º acesso em <b>heraevodiaperfumes.com.br/representante</b>, o representante cadastra CPF, e-mail e WhatsApp e troca a senha. Comissão de ${nomeMes(mes)} e totais contam só vendas pagas.</p></div><a class="btn borda" href="/admin">← Pedidos</a></header>
 ${avisos}
 <div class="grade">${fichasHtml}</div>
-<h2>Controles</h2>
-<div class="reps">${controles || '<p class="info">Nenhum representante.</p>'}
+<section class="cartao controles"><h2>Controles</h2><div class="reps">${controles || '<p class="info">Nenhum representante.</p>'}
   <details class="rep novo"><summary><b>+ Cadastrar representante aqui (sem o Painel)</b></summary>
     <form method="post" action="/api/admin/representante" class="campos">
       <input type="hidden" name="acao" value="criar">
@@ -413,16 +391,24 @@ ${avisos}
       <label>% de comissão<input name="comissao_pct" inputmode="decimal" placeholder="5"></label>
       <label>Códigos (os mesmos do Painel, separados por vírgula)<input name="cupons" required></label>
       <button>Cadastrar</button>
-    </form></details></div>
-</main></body></html>`;
+    </form></details></div></section>`;
+  const html = molduraAdmin({ titulo: 'Representantes', ativo: 'representantes', conteudo, css: ADMIN_REP_PAG_CSS + ADMIN_REP_CSS });
   return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
 
-export const ADMIN_REP_CSS = `.reps{background:#fff;border:1px solid #eadfd8;border-radius:14px;padding:16px;margin:0 0 16px}.reps h2{font-family:Georgia,serif;font-weight:400;font-size:20px;margin:0 0 10px}
-.rep{border:1px solid #f0e6e0;border-radius:12px;padding:10px 12px;margin:0 0 10px}.rep.off{opacity:.6}.rep summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:14px}
+const ADMIN_REP_PAG_CSS = `
+.grade{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));margin:0 0 18px}
+.ficha{background:#fff;border:1px solid #EADFD8;border-radius:16px;padding:18px 20px;border-top:4px solid #B88F3F}.ficha.off{opacity:.6;border-top-color:#ccc}
+.ficha header{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin-bottom:12px}.ficha h3{font-size:21px;flex:1 1 100%}
+.ficha dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 14px;margin:0;font-size:14px}.ficha dt{color:#7A4B56;font-size:12px;padding-top:2px}.ficha dd{margin:0;word-break:break-word}
+.controles .reps{border:0;padding:0;margin:0}
+.campos{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));align-items:end}
+.cabeca .btn{flex:none}`;
+export const ADMIN_REP_CSS = `.reps h2{font-family:Marcellus,Georgia,serif;font-weight:400;font-size:21px;margin:0 0 10px}
+.rep{border:1px solid #EADFD8;border-radius:14px;padding:14px 16px;margin:0 0 10px;background:#fff}.rep[open]{background:#FDFBF9}.rep.off{opacity:.6}.rep summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:14px}
 .rep form.campos{margin-top:12px}.rep .pagar{border-top:1px dashed #eadfd8;padding-top:12px}.info{font-size:13px;color:#7A4B56}.acoes{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
 .reps .ok{word-break:break-all}form.inline{display:inline}.mini{min-height:32px;padding:0 14px;font-size:12px}.borda{background:#fff;color:#3B0B18;border:1px solid #3B0B18}.pagos{font-size:13px;margin:10px 0 0;padding-left:18px}.pagos li{margin:4px 0}.st-off{background:#eee;color:#666}
-.reps .btn{display:inline-flex;align-items:center;text-decoration:none;background:#3B0B18;color:#fff;border-radius:999px;padding:8px 16px;font-size:14px}`;
+`;
 
 export async function salvarRepresentante(request, env, h) {
   const propria = new URL(request.url).origin;
@@ -676,4 +662,69 @@ export async function representantesParaPainel(env) {
     });
   }
   return out;
+}
+
+/* ------------------------------------------------------------------ moldura do painel (/admin) */
+// Menu lateral + topo, igual em todas as páginas do painel. "ativo": pedidos | vendas | representantes | integracoes
+export const ADMIN_BASE_CSS = `
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{font-family:Montserrat,Arial,sans-serif;background:#F6F3EF;color:#3B0B18;margin:0;font-size:14px}
+a{color:#88072B}h1,h2,h3{font-family:Marcellus,Georgia,serif;font-weight:400;margin:0}
+.app{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
+.lado{background:#3B0B18;color:#F6EDE6;padding:22px 14px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:4px}
+.marca{font-family:Marcellus,Georgia,serif;font-size:24px;letter-spacing:.12em;padding:0 10px 2px;color:#fff}
+.marca small{display:block;font-family:Montserrat,Arial,sans-serif;font-size:10px;letter-spacing:.3em;color:#D9B98A;margin-top:2px}
+.lado nav{display:flex;flex-direction:column;gap:2px;margin-top:22px}
+.lado nav a{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;color:#F6EDE6;text-decoration:none;font-weight:500}
+.lado nav a:hover{background:rgba(255,255,255,.08)}.lado nav a.ativo{background:#F6EDE6;color:#3B0B18;font-weight:600}
+.lado nav svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;flex:none}
+.lado .pe{margin-top:auto;font-size:12px;color:#D9B98A;padding:0 10px}.lado .pe a{color:#F6EDE6}
+.conteudo{padding:28px 32px 56px;max-width:1240px;width:100%}
+.cabeca{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:flex-end;justify-content:space-between;margin-bottom:20px}
+.cabeca h1{font-size:32px}.cabeca p{margin:4px 0 0;color:#7A4B56}
+.cartao{background:#fff;border:1px solid #EADFD8;border-radius:16px;padding:18px 20px;margin:0 0 18px}
+.cartao>h2{font-size:21px;margin:0 0 12px}.cartao>h2 small{font-family:Montserrat,Arial,sans-serif;font-size:12px;color:#7A4B56;margin-left:8px}
+.kpis{display:grid;gap:14px;grid-template-columns:repeat(4,minmax(0,1fr));margin:0 0 18px}@media (max-width:1100px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{background:#fff;border:1px solid #EADFD8;border-radius:16px;padding:16px 18px}
+.kpi span{display:block;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#7A4B56;font-weight:600}
+.kpi b{display:block;font-family:Marcellus,Georgia,serif;font-weight:400;font-size:28px;margin-top:6px;color:#3B0B18}
+.kpi small{color:#7A4B56}.kpi.alerta{border-color:#E9C46A;background:#FFFBEF}
+.st{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;background:#f3e6e9;font-size:12px;font-weight:600;white-space:nowrap}
+.st-aprovado,.st-entregue,.st-ok{background:#dff2e5;color:#1f6b3a}.st-pendente,.st-aguardando,.st-aguarda{background:#F5EBCA;color:#5b4300}
+.st-separando{background:#E5ECFA;color:#23438f}.st-enviado{background:#E3F1F7;color:#14596e}.st-off{background:#eee;color:#666}
+.ok{background:#dff2e5;color:#1f6b3a;padding:12px 16px;border-radius:12px;margin:0 0 16px;word-break:break-word}
+label{display:grid;gap:5px;font-size:12px;font-weight:600;color:#7A4B56}
+input,select{min-height:40px;border:1px solid #D9CBC4;border-radius:10px;padding:0 12px;font:500 14px Montserrat,Arial,sans-serif;color:#3B0B18;background:#fff;width:100%}
+input:focus,select:focus{outline:2px solid #88072B33;border-color:#88072B}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;border:0;border-radius:999px;background:#3B0B18;color:#fff;font:600 13px Montserrat,Arial,sans-serif;cursor:pointer;padding:0 20px;text-decoration:none;white-space:nowrap}
+button:hover,.btn:hover{background:#5a1428}
+.mini{min-height:32px;padding:0 14px;font-size:12px}.borda{background:#fff;color:#3B0B18;border:1px solid #3B0B18}.borda:hover{background:#F6EDE6}
+.tabela{width:100%;border-collapse:collapse}.tabela th,.tabela td{text-align:left;padding:11px 12px;border-bottom:1px solid #F0E6E0}
+.tabela th{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#88072B;font-weight:600}
+.tabela tr:hover td{background:#FCF8F5}.rolar{overflow-x:auto}
+.info{font-size:13px;color:#7A4B56}
+@media (max-width:860px){
+  .app{grid-template-columns:1fr}
+  .lado{position:sticky;top:0;z-index:5;height:auto;padding:10px 12px;flex-direction:row;align-items:center;gap:10px;overflow-x:auto}
+  .marca{font-size:18px;padding:0 4px}.marca small{display:none}
+  .lado nav{flex-direction:row;margin:0;gap:4px}.lado nav a{padding:8px 12px;white-space:nowrap;font-size:13px}.lado nav svg{display:none}.lado .pe{display:none}
+  .conteudo{padding:18px 14px 40px}.cabeca h1{font-size:26px}.kpi{padding:14px}.kpi b{font-size:22px}.kpis{gap:10px}.cartao{padding:16px 14px}
+}`;
+
+const ICONES = {
+  pedidos: '<path d="M4 7h16l-1.5 12h-13z"/><path d="M9 7a3 3 0 0 1 6 0"/>',
+  vendas: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  representantes: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.9.7 3.1 2.4 3.5 5.2"/>',
+  integracoes: '<path d="M8 12h8M10 7H7a5 5 0 0 0 0 10h3M14 7h3a5 5 0 0 1 0 10h-3"/>',
+};
+export function molduraAdmin({ titulo, ativo, conteudo, css = '' }) {
+  const item = (id, href, nome) => `<a href="${href}"${ativo === id ? ' class="ativo" aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICONES[id]}</svg>${nome}</a>`;
+  return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>${titulo} · Painel Hera</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>${ADMIN_BASE_CSS}${css}</style></head><body><div class="app">
+<aside class="lado"><div class="marca">HERA<small>PAINEL DA LOJA</small></div>
+<nav aria-label="Painel">${item('pedidos', '/admin', 'Pedidos')}${item('vendas', '/admin#vendas', 'Vendas por código')}${item('representantes', '/admin/representantes', 'Representantes')}${item('integracoes', '/admin#integracoes', 'Integrações')}</nav>
+<div class="pe"><a href="https://heraevodiaperfumes.com.br" target="_blank" rel="noopener">Abrir o site ↗</a></div></aside>
+<main class="conteudo">${conteudo}</main></div></body></html>`;
 }
