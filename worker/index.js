@@ -25,6 +25,7 @@
  *   POST /api/sair          desconecta
  *   GET  /admin             painel da Hera para pôr rastreio e situação da entrega (mesma senha do relatório)
  *   POST /api/admin/pedido  salva o que foi preenchido no painel
+ *   POST /api/admin/excluir tira do painel um pedido não pago (ou de teste); um pagamento que chegar depois traz o pedido de volta
  *   GET  /api/saude         mostra se o servidor está configurado (sem revelar segredos)
  *
  * Segredos (colados no painel do Cloudflare, nunca no código):
@@ -206,6 +207,8 @@ export default {
           return json(await sair(request, env), 200, cors);
         case 'POST /api/admin/pedido':
           return await salvarAdmin(request, env);
+        case 'POST /api/admin/excluir':
+          return await excluirAdmin(request, env);
         case 'POST /api/admin/representante':
           if (!senhaAdminOk(request, env)) return pedeSenha();
           return await salvarRepresentante(request, env, helpersRep());
@@ -941,7 +944,7 @@ async function webhook(request, env, url, ctx) {
   const atualizou = await env.DB.prepare(
     `UPDATE pedidos SET status = ?2, pagamento_id = ?3, valor_pago_centavos = ?4,
        pago_em = CASE WHEN ?2 LIKE 'aprovado%' THEN COALESCE(?5, pago_em) ELSE pago_em END,
-       atualizado_em = ?6
+       atualizado_em = ?6, excluido_em = CASE WHEN ?2 LIKE 'aprovado%' THEN NULL ELSE excluido_em END
      WHERE id = ?1 AND (status NOT LIKE 'aprovado%' OR pagamento_id = ?3)`
   ).bind(pedidoId, status, String(pg.id), valorPago, pg.date_approved || null, new Date().toISOString()).run();
   // se o pedido ainda não tem e-mail (cliente não estava conectada), usa o e-mail informado no Mercado Pago
@@ -1551,7 +1554,7 @@ async function rodadaAvisos(env) {
 
   // 1) Pix/boleto gerado e não pago: 2 horas depois (até 3 dias), se ela não comprou depois
   const pend = (await env.DB.prepare(
-    `SELECT * FROM pedidos p WHERE status = 'pendente' AND aviso_pagamento_em IS NULL AND email_cliente IS NOT NULL
+    `SELECT * FROM pedidos p WHERE status = 'pendente' AND excluido_em IS NULL AND aviso_pagamento_em IS NULL AND email_cliente IS NOT NULL
        AND criado_em < ?1 AND criado_em >= ?2
        AND NOT EXISTS (SELECT 1 FROM pedidos q WHERE q.email_cliente = p.email_cliente AND q.status LIKE 'aprovado%' AND q.criado_em >= p.criado_em)
      ORDER BY criado_em LIMIT 20`).bind(iso(agora - 2 * 3600e3), iso(agora - 3 * 86400e3)).all()).results || [];
@@ -1568,7 +1571,7 @@ async function rodadaAvisos(env) {
 
   // 2) Pagamento recusado: 30 minutos depois (até 2 dias), se ela não conseguiu pagar em seguida
   const rec = (await env.DB.prepare(
-    `SELECT * FROM pedidos p WHERE status = 'recusado' AND aviso_pagamento_em IS NULL AND email_cliente IS NOT NULL
+    `SELECT * FROM pedidos p WHERE status = 'recusado' AND excluido_em IS NULL AND aviso_pagamento_em IS NULL AND email_cliente IS NOT NULL
        AND COALESCE(atualizado_em, criado_em) < ?1 AND criado_em >= ?2
        AND NOT EXISTS (SELECT 1 FROM pedidos q WHERE q.email_cliente = p.email_cliente AND (q.status LIKE 'aprovado%' OR q.status = 'pendente') AND q.criado_em >= p.criado_em)
      ORDER BY criado_em LIMIT 20`).bind(iso(agora - 30 * 60e3), iso(agora - 2 * 86400e3)).all()).results || [];
@@ -2025,7 +2028,7 @@ async function minhaConta(request, env) {
   if (!s) return { conectada: false };
   const { results } = await env.DB.prepare(
     `SELECT id, criado_em, itens, total_centavos, status, pago_em, status_envio, transportadora, rastreio_codigo, rastreio_url, nota_fiscal_url, enviado_em, entregue_em, entrega
-     FROM pedidos WHERE email_cliente = ?1 AND status NOT IN ('criado', 'erro_ao_criar') ORDER BY criado_em DESC LIMIT 50`
+     FROM pedidos WHERE email_cliente = ?1 AND status NOT IN ('criado', 'erro_ao_criar') AND excluido_em IS NULL ORDER BY criado_em DESC LIMIT 50`
   ).bind(s.email).all();
   const pedidos = results.map(p => {
     let itens = [];
@@ -2416,9 +2419,9 @@ async function painelAdmin(request, env) {
   const filtroCodigo = pedeCodigo === 'sem' ? 'sem' : normalizaCupom(pedeCodigo || '');
   const { results } = await (filtroCodigo
     ? env.DB.prepare(
-        `SELECT * FROM pedidos WHERE (status LIKE 'aprovado%' OR status = 'pendente') AND ${filtroCodigo === 'sem' ? "COALESCE(cupom, '') = ''" : 'cupom = ?1'}
+        `SELECT * FROM pedidos WHERE (status LIKE 'aprovado%' OR status = 'pendente') AND excluido_em IS NULL AND ${filtroCodigo === 'sem' ? "COALESCE(cupom, '') = ''" : 'cupom = ?1'}
          ORDER BY criado_em DESC LIMIT 200`).bind(...(filtroCodigo === 'sem' ? [] : [filtroCodigo]))
-    : env.DB.prepare(`SELECT * FROM pedidos WHERE status LIKE 'aprovado%' OR status = 'pendente' ORDER BY criado_em DESC LIMIT 100`)
+    : env.DB.prepare(`SELECT * FROM pedidos WHERE (status LIKE 'aprovado%' OR status = 'pendente') AND excluido_em IS NULL ORDER BY criado_em DESC LIMIT 100`)
   ).all();
   const reais = c => 'R$ ' + ((c || 0) / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   const dataBr = d => String(d || '').slice(0, 10).split('-').reverse().join('/');
@@ -2494,7 +2497,7 @@ async function painelAdmin(request, env) {
           <label><span>Link do rastreio <i>(opcional)</i></span><input name="rastreio_url" value="${escHtml(p.rastreio_url || '')}" placeholder="https://…"></label>
           <label><span>Nota fiscal <i>(link, opcional)</i></span><input name="nota_fiscal_url" value="${escHtml(p.nota_fiscal_url || '')}" placeholder="https://…"></label>
         </div>
-        <div class="p-rodape">${blingLinha(p)}${superfreteLinha(p)}<button class="salvar">Salvar alterações</button></div>
+        <div class="p-rodape">${blingLinha(p)}${superfreteLinha(p)}${!pago || p.modo === 'teste' ? `<button class="mini perigo" formaction="/api/admin/excluir" formmethod="post" formnovalidate onclick="return confirm('Excluir o pedido ${escHtml(p.id)} do painel? Ele some das listas. Se a cliente pagar depois, o pedido volta sozinho.')">Excluir pedido</button>` : ''}<button class="salvar">Salvar alterações</button></div>
       </form>
     </details>`;
   }).join('') || `<p class="vazio">${filtroEnvio ? 'Nenhum pedido nesta etapa.' : 'Nenhum pedido pago ainda.'}</p>`;
@@ -2509,11 +2512,16 @@ async function painelAdmin(request, env) {
   const sfR = url.searchParams.get('aviso_sf');
   const sfBox = !env.SUPERFRETE_TOKEN ? '' : `<form method="post" action="/api/superfrete/ligar-aviso" class="integ"><div><b>SuperFrete</b><span class="st ${sfAviso ? 'st-ok' : 'st-pendente'}">aviso ${sfAviso ? 'ligado' : 'desligado'}</span></div><p>${sfAviso ? 'O status muda na hora em que a etiqueta é postada ou entregue.' : 'Sem o aviso, o status muda na conferência de 30 em 30 minutos.'}${sfR ? (sfR === 'erro' ? ' <b class="er">Não consegui ligar agora, tente de novo.</b>' : ' <b>Ligado!</b>') : ''}</p><button class="mini${sfAviso ? ' borda' : ''}">${sfAviso ? 'Ligar de novo' : 'Ligar aviso automático'}</button></form>`;
   const blingMsg = url.searchParams.get('bling') ? `<p class="ok">Pedido ${escHtml(url.searchParams.get('bling'))}: ${url.searchParams.get('r') === 'erro' ? 'o Bling recusou de novo (veja o motivo no pedido)' : 'enviado para o Bling'}.</p>` : '';
-  const aviso = blingMsg + (url.searchParams.get('ok') ? `<p class="ok">Pedido ${escHtml(url.searchParams.get('ok'))} atualizado${url.searchParams.get('email') ? ' e e-mail enviado para a cliente' : ''}.</p>` : '');
+  const excl = url.searchParams.get('excluido'), naoExcl = url.searchParams.get('nao_excluido'), varios = url.searchParams.get('excluidos');
+  const avisoExcl = (excl ? `<p class="ok">Pedido ${escHtml(excl)} excluído do painel.</p>` : '') +
+    (naoExcl ? `<p class="ok erro">O pedido ${escHtml(naoExcl)} não foi excluído: pedido pago não pode ser excluído.</p>` : '') +
+    (varios !== null ? `<p class="ok">${Number(varios) || 0} pedido${Number(varios) === 1 ? '' : 's'} não pago${Number(varios) === 1 ? '' : 's'} excluído${Number(varios) === 1 ? '' : 's'} do painel.</p>` : '');
+  const aviso = avisoExcl + blingMsg + (url.searchParams.get('ok') ? `<p class="ok">Pedido ${escHtml(url.searchParams.get('ok'))} atualizado${url.searchParams.get('email') ? ' e e-mail enviado para a cliente' : ''}.</p>` : '');
   const filtroTxt = filtroCodigo ? `<p class="filtro">Mostrando só os pedidos ${filtroCodigo === 'sem' ? 'sem código' : 'com o código <b>' + escHtml(filtroCodigo) + '</b>'} · <a href="/admin">ver todos</a></p>` : '';
   const conteudo = `<header class="cabeca"><div><h1>Pedidos</h1><p>Pedidos pagos e Pix aguardando, do mais novo para o mais antigo.</p></div></header>
     ${aviso}${kpis}
-    <section class="cartao"><h2>Lista de pedidos <small>toque num pedido para abrir</small></h2>${filtroTxt}${abas}<div class="lista">${linhas}</div>
+    <section class="cartao"><div class="lista-topo"><h2>Lista de pedidos <small>toque num pedido para abrir</small></h2>
+      <form method="post" action="/api/admin/excluir" onsubmit="return confirm('Excluir do painel todos os pedidos NÃO PAGOS com mais de 24 horas? Pedidos pagos não são tocados. Se alguém pagar depois, o pedido volta sozinho.')"><input type="hidden" name="todos_nao_pagos" value="1"><button class="mini perigo">Excluir não pagos (+24 h)</button></form></div>${filtroTxt}${abas}<div class="lista">${linhas}</div>
       <p class="info ajuda">Com a etiqueta paga na SuperFrete, o código de rastreio entra sozinho no pedido e a cliente vê em "Minha conta". Postada vira <b>Enviado</b> (com e-mail para a cliente, uma vez só); entregue vira <b>Entregue</b>. O site nunca volta uma etapa nem desfaz o que você marcou à mão mais à frente.</p></section>
     ${resumoHtml}
     <div class="duas"><section class="cartao" id="integracoes"><h2>Integrações</h2>${blingBox}${sfBox}</section>
@@ -2523,6 +2531,8 @@ async function painelAdmin(request, env) {
 }
 
 const ADMIN_PEDIDOS_CSS = `
+.lista-topo{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin:0 0 12px}.lista-topo h2{font-size:21px;margin:0}.lista-topo h2 small{font-family:Montserrat,Arial,sans-serif;font-size:12px;color:#7A4B56;margin-left:8px}
+.perigo{background:#fff;color:#9a1c1c;border:1px solid #e3b3b3}.perigo:hover{background:#fdf0f0}.ok.erro{background:#fdf0f0;color:#9a1c1c}
 .abas{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}
 .abas a{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;border:1px solid #EADFD8;text-decoration:none;color:#3B0B18;font-weight:600;font-size:13px;background:#fff}
 .abas a em{font-style:normal;background:#F3E6E9;border-radius:999px;padding:1px 8px;font-size:11px}
@@ -2558,6 +2568,30 @@ const ADMIN_PEDIDOS_CSS = `
   .p-id{grid-column:1}.p-val{grid-column:2;grid-row:1}.p-cli{grid-column:1/3}.p-st{grid-column:1/3;justify-content:flex-start}.p-seta{display:none}
   .p-rodape{justify-content:stretch}.p-rodape .salvar{width:100%}
 }`;
+
+// "Excluir pedido": só pedido não pago (Pix gerado e não pago, recusado) ou de teste. Pedido pago de verdade nunca.
+// Não apaga do banco: marca excluido_em. Se o pagamento for aprovado depois, o webhook traz o pedido de volta.
+// "todos_nao_pagos": exclui de uma vez os não pagos com mais de 24 horas.
+async function excluirAdmin(request, env) {
+  if (!senhaAdminOk(request, env)) return pedeSenha();
+  const propria = new URL(request.url).origin;
+  const origem = request.headers.get('Origin');
+  if (origem && origem !== propria) return new Response('Origem não permitida', { status: 403 });
+  const f = await request.formData();
+  const agora = new Date().toISOString();
+  const podeExcluir = `(status NOT LIKE 'aprovado%' OR COALESCE(modo, '') = 'teste' OR itens LIKE '%"id":"teste-%')`;
+  if (f.get('todos_nao_pagos')) {
+    const limite = new Date(Date.now() - 24 * 3600e3).toISOString();
+    const r = await env.DB.prepare(
+      `UPDATE pedidos SET excluido_em = ?1 WHERE excluido_em IS NULL AND status NOT LIKE 'aprovado%' AND status NOT IN ('estornado', 'em_disputa') AND criado_em < ?2`
+    ).bind(agora, limite).run();
+    return Response.redirect(`${propria}/admin?excluidos=${(r.meta && r.meta.changes) || 0}`, 303);
+  }
+  const id = String(f.get('id') || '');
+  const r = await env.DB.prepare(`UPDATE pedidos SET excluido_em = ?2 WHERE id = ?1 AND excluido_em IS NULL AND ${podeExcluir}`).bind(id, agora).run();
+  const ok = (r.meta && r.meta.changes) > 0;
+  return Response.redirect(`${propria}/admin?${ok ? 'excluido' : 'nao_excluido'}=${encodeURIComponent(id)}`, 303);
+}
 
 async function salvarAdmin(request, env) {
   if (!senhaAdminOk(request, env)) return pedeSenha();
