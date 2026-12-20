@@ -321,89 +321,137 @@ export async function paginaAdminRepresentantes(request, env, h) {
   const avisos = (msg ? `<p class="ok">${h.escHtml(msg)}</p>` : '') +
     (linkTeste && (env.MODO || 'teste') === 'teste' ? `<p class="ok">Modo de teste, e-mail não configurado. Link: <a href="${h.escHtml(linkTeste)}">${h.escHtml(linkTeste)}</a></p>` : '');
   const e = v => h.escHtml(v == null || v === '' ? '—' : v);
-  const cor = s => s === 'ativo' ? 'st-aprovado' : s === 'desativado' ? 'st-off' : 'st-aguarda';
 
-  const fichasHtml = lista.map(({ rep, r, cupons }) => {
+  const cor = s2 => s2 === 'ativo' ? 'st-ok' : s2 === 'desativado' ? 'st-off' : 'st-aguarda';
+  const linhas = lista.map(({ rep, r, cupons }) => {
     const st = statusAcesso(rep);
-    return `<article class="ficha${rep.ativo ? '' : ' off'}">
-      <header><h3>${h.escHtml(rep.nome)}</h3><span class="st ${cor(st)}">${st}</span>${rep.origem === 'painel' ? '<span class="st">Painel</span>' : ''}</header>
-      <dl>
-        <dt>Login</dt><dd>${e(rep.login)}</dd>
-        <dt>CPF</dt><dd>${e(cpfFmt(rep.cpf))}</dd>
-        <dt>E-mail</dt><dd>${rep.email ? `<a href="mailto:${h.escHtml(rep.email)}">${h.escHtml(rep.email)}</a>` : '—'}</dd>
-        <dt>WhatsApp</dt><dd>${rep.telefone ? `<a href="https://wa.me/55${h.escHtml(rep.telefone)}" target="_blank" rel="noopener">${h.escHtml(telFmt(rep.telefone))}</a>` : '—'}</dd>
-        <dt>Códigos</dt><dd>${e(cupons.join(', '))}</dd>
-        <dt>Comissão</dt><dd>${rep.comissao_pct}%</dd>
-        <dt>${nomeMes(mes)}</dt><dd>${r.mes_vendas} venda${r.mes_vendas === 1 ? '' : 's'} · ${reais(r.mes_vendido)} · comissão <b>${reais(r.mes_comissao)}</b></dd>
-        <dt>Desde o início</dt><dd>${r.total_vendas} venda${r.total_vendas === 1 ? '' : 's'} · ${reais(r.total_vendido)}</dd>
-        <dt>Comissão total</dt><dd>${reais(r.total_comissao)}</dd>
-        <dt>Já paga</dt><dd>${reais(r.total_paga)}</dd>
-        <dt>A receber</dt><dd><b>${reais(r.total_a_receber)}</b></dd>
-        <dt>1º acesso</dt><dd>${rep.cadastro_em ? dataBr(rep.cadastro_em) : '—'}</dd>
-        <dt>Último acesso</dt><dd>${rep.ultimo_acesso ? dataBr(rep.ultimo_acesso) : '—'}</dd>
-      </dl></article>`;
-  }).join('') || '<p>Nenhum representante ainda. Os representantes do Painel aparecem aqui na próxima sincronização.</p>';
-
-  const controles = lista.map(({ rep, r, cupons }) => {
+    const doPainel = rep.origem === 'painel';
     const mesesComVenda = [...new Set([mes, ...r.vendas.map(v => v.mes)])].sort().reverse();
     const sugestao = m => r.vendas.filter(v => v.mes === m).reduce((t, v) => t + v.comissao, 0);
     const opcoesMes = mesesComVenda.map(m => `<option value="${m}">${nomeMes(m)} — comissão ${reais(sugestao(m))}</option>`).join('');
-    const pagos = r.pagos.map(p => `<li>${nomeMes(p.mes)}: ${reais(p.valor_centavos)} pago em ${dataBr(p.pago_em)}${p.origem === 'painel' ? ' (Painel)' : `
+    const pagos = r.pagos.map(p => `<li><span>${nomeMes(p.mes)}</span><b>${reais(p.valor_centavos)}</b><small>pago em ${dataBr(p.pago_em)}${p.origem === 'painel' ? ' · Painel' : ''}</small>${p.origem === 'painel' ? '' : `
       <form method="post" action="/api/admin/representante" class="inline"><input type="hidden" name="acao" value="despagar"><input type="hidden" name="id" value="${rep.id}"><input type="hidden" name="mes" value="${p.mes}"><button class="mini borda">desfazer</button></form>`}</li>`).join('');
-    const doPainel = rep.origem === 'painel';
-    return `<details class="rep${rep.ativo ? '' : ' off'}"><summary><b>${h.escHtml(rep.nome)}</b><span>${h.escHtml(cupons.join(', ') || 'sem código')}</span><span class="st ${cor(statusAcesso(rep))}">${statusAcesso(rep)}</span></summary>
-      ${doPainel ? '<p class="info"><b>Controlado pelo Painel da Hera.</b> Nome, login, senha inicial, %, códigos, acesso e comissões pagas vêm do Painel a cada sincronização: mude por lá.</p>' : `
-      <form method="post" action="/api/admin/representante" class="campos">
-        <input type="hidden" name="acao" value="editar"><input type="hidden" name="id" value="${rep.id}">
-        <label>Nome<input name="nome" required value="${h.escHtml(rep.nome)}"></label>
-        <label>Login<input name="login" required value="${h.escHtml(rep.login || '')}" autocapitalize="none"></label>
-        <label>Nova senha inicial (opcional)<input name="senha_inicial" type="text" minlength="8" autocomplete="off" placeholder="deixe vazio para manter"></label>
-        <label>% de comissão<input name="comissao_pct" inputmode="decimal" value="${rep.comissao_pct}"></label>
-        <label>Códigos (separados por vírgula)<input name="cupons" value="${h.escHtml(cupons.join(', '))}"></label>
-        <button>Salvar</button>
-      </form>`}
-      <div class="acoes">
-        ${rep.email ? `<form method="post" action="/api/admin/representante" class="inline"><input type="hidden" name="acao" value="reenviar"><input type="hidden" name="id" value="${rep.id}"><button class="mini">Mandar link de nova senha por e-mail</button></form>` : ''}
-        <form method="post" action="/api/admin/representante" class="inline"><input type="hidden" name="acao" value="${rep.ativo ? 'desativar' : 'ativar'}"><input type="hidden" name="id" value="${rep.id}"><button class="mini borda">${rep.ativo ? 'Desativar acesso' : 'Reativar acesso'}</button></form>
+    const aberto = msg && msg.includes(rep.nome);
+    return `<details class="rp${rep.ativo ? '' : ' off'}"${aberto ? ' open' : ''}>
+      <summary>
+        <span class="rp-nome"><b>${h.escHtml(rep.nome)}</b><small>${e(rep.login)}${doPainel ? ' · vem do Painel' : ''}</small></span>
+        <span class="rp-cod">${cupons.length ? cupons.map(c => `<span class="tag">${h.escHtml(c)}</span>`).join('') : '<small>sem código</small>'}</span>
+        <span class="rp-num"><small class="so-cel">${nomeMes(mes)}</small><b>${reais(r.mes_vendido)}</b><small>${r.mes_vendas} venda${r.mes_vendas === 1 ? '' : 's'}</small></span>
+        <span class="rp-num rp-rec"><small class="so-cel">A receber</small><b class="${r.total_a_receber > 0 ? 'receber' : ''}">${reais(r.total_a_receber)}</b></span>
+        <span class="rp-st"><span class="st ${cor(st)}">${st}</span></span>
+        <span class="p-seta" aria-hidden="true"></span>
+      </summary>
+      <div class="rp-corpo">
+        <div class="rp-dados">
+          <div><h4>Contato</h4><dl>
+            <dt>CPF</dt><dd>${e(cpfFmt(rep.cpf))}</dd>
+            <dt>E-mail</dt><dd>${rep.email ? `<a href="mailto:${h.escHtml(rep.email)}">${h.escHtml(rep.email)}</a>` : '—'}</dd>
+            <dt>WhatsApp</dt><dd>${rep.telefone ? `<a href="https://wa.me/55${h.escHtml(rep.telefone)}" target="_blank" rel="noopener">${h.escHtml(telFmt(rep.telefone))}</a>` : '—'}</dd>
+            <dt>1º acesso</dt><dd>${rep.cadastro_em ? dataBr(rep.cadastro_em) : '—'}</dd>
+            <dt>Último acesso</dt><dd>${rep.ultimo_acesso ? dataBr(rep.ultimo_acesso) : '—'}</dd></dl></div>
+          <div><h4>Vendas</h4><dl>
+            <dt>Comissão</dt><dd>${rep.comissao_pct}%</dd>
+            <dt>${nomeMes(mes)}</dt><dd>${r.mes_vendas} venda${r.mes_vendas === 1 ? '' : 's'} · ${reais(r.mes_vendido)} · comissão <b>${reais(r.mes_comissao)}</b></dd>
+            <dt>Desde o início</dt><dd>${r.total_vendas} venda${r.total_vendas === 1 ? '' : 's'} · ${reais(r.total_vendido)}</dd>
+            <dt>Comissão total</dt><dd>${reais(r.total_comissao)}</dd>
+            <dt>Já paga</dt><dd>${reais(r.total_paga)}</dd>
+            <dt>A receber</dt><dd><b>${reais(r.total_a_receber)}</b></dd></dl></div>
+          <div><h4>Comissões pagas</h4>${pagos ? `<ul class="pagos">${pagos}</ul>` : '<p class="info">Nenhuma ainda.</p>'}</div>
+        </div>
+        <form method="post" action="/api/admin/representante" class="bloco">
+          <h4>Marcar comissão como paga</h4>
+          <input type="hidden" name="acao" value="pagar"><input type="hidden" name="id" value="${rep.id}">
+          <div class="campos">
+            <label>Mês<select name="mes">${opcoesMes}</select></label>
+            <label>Valor pago (R$)<input name="valor" inputmode="decimal" placeholder="0,00" required></label>
+            <label>Data do pagamento<input name="pago_em" type="date" value="${hojeBr()}" required></label>
+            <button>Marcar como paga</button>
+          </div>
+          ${doPainel ? '<p class="info">Se o Painel mandar a lista de pagamentos deste representante, ela substitui as marcações feitas aqui.</p>' : ''}
+        </form>
+        ${doPainel ? '<p class="info aviso-painel"><b>Controlado pelo Painel da Hera.</b> Nome, login, senha inicial, %, códigos, acesso e comissões pagas vêm do Painel a cada sincronização: mude por lá.</p>' : `
+        <form method="post" action="/api/admin/representante" class="bloco">
+          <h4>Editar cadastro</h4>
+          <input type="hidden" name="acao" value="editar"><input type="hidden" name="id" value="${rep.id}">
+          <div class="campos">
+            <label>Nome<input name="nome" required value="${h.escHtml(rep.nome)}"></label>
+            <label>Login<input name="login" required value="${h.escHtml(rep.login || '')}" autocapitalize="none"></label>
+            <label>Nova senha inicial<input name="senha_inicial" type="text" minlength="8" autocomplete="off" placeholder="vazio = manter"></label>
+            <label>% de comissão<input name="comissao_pct" inputmode="decimal" value="${rep.comissao_pct}"></label>
+            <label>Códigos (vírgula)<input name="cupons" value="${h.escHtml(cupons.join(', '))}"></label>
+            <button>Salvar</button>
+          </div>
+        </form>`}
+        <div class="rp-acoes">
+          ${rep.email ? `<form method="post" action="/api/admin/representante" class="inline"><input type="hidden" name="acao" value="reenviar"><input type="hidden" name="id" value="${rep.id}"><button class="mini borda">Mandar link de nova senha</button></form>` : ''}
+          <form method="post" action="/api/admin/representante" class="inline"><input type="hidden" name="acao" value="${rep.ativo ? 'desativar' : 'ativar'}"><input type="hidden" name="id" value="${rep.id}"><button class="mini ${rep.ativo ? 'perigo' : ''}">${rep.ativo ? 'Desativar acesso' : 'Reativar acesso'}</button></form>
+        </div>
       </div>
-      <form method="post" action="/api/admin/representante" class="campos pagar">
-        <input type="hidden" name="acao" value="pagar"><input type="hidden" name="id" value="${rep.id}">
-        <label>Marcar comissão como paga · mês<select name="mes">${opcoesMes}</select></label>
-        <label>Valor pago (R$)<input name="valor" inputmode="decimal" placeholder="0,00" required></label>
-        <label>Data do pagamento<input name="pago_em" type="date" value="${hojeBr()}" required></label>
-        <button>Marcar como paga</button>
-      </form>
-      ${doPainel ? '<p class="info">Se o Painel mandar a lista de pagamentos deste representante, ela substitui as marcações feitas aqui.</p>' : ''}
-      ${pagos ? `<ul class="pagos">${pagos}</ul>` : ''}
     </details>`;
-  }).join('');
+  }).join('') || '<p class="vazio">Nenhum representante ainda. Os representantes do Painel aparecem aqui na próxima sincronização.</p>';
 
-  const conteudo = `<header class="cabeca"><div><h1>Representantes</h1><p>Login e senha inicial vêm do Painel da Hera. No 1º acesso em <b>heraevodiaperfumes.com.br/representante</b>, o representante cadastra CPF, e-mail e WhatsApp e troca a senha. Comissão de ${nomeMes(mes)} e totais contam só vendas pagas.</p></div><a class="btn borda" href="/admin">← Pedidos</a></header>
-${avisos}
-<div class="grade">${fichasHtml}</div>
-<section class="cartao controles"><h2>Controles</h2><div class="reps">${controles || '<p class="info">Nenhum representante.</p>'}
-  <details class="rep novo"><summary><b>+ Cadastrar representante aqui (sem o Painel)</b></summary>
-    <form method="post" action="/api/admin/representante" class="campos">
+  const soma = f => lista.reduce((t, x) => t + (f(x) || 0), 0);
+  const kpis = `<div class="kpis">
+    <div class="kpi"><span>Representantes</span><b>${lista.filter(x => x.rep.ativo).length}</b><small>ativos de ${lista.length} cadastrados</small></div>
+    <div class="kpi"><span>Vendido em ${nomeMes(mes)}</span><b>${reais(soma(x => x.r.mes_vendido))}</b><small>${soma(x => x.r.mes_vendas)} vendas com código</small></div>
+    <div class="kpi"><span>Comissão de ${nomeMes(mes)}</span><b>${reais(soma(x => x.r.mes_comissao))}</b><small>só vendas pagas</small></div>
+    <div class="kpi${soma(x => x.r.total_a_receber) ? ' alerta' : ''}"><span>A pagar</span><b>${reais(soma(x => x.r.total_a_receber))}</b><small>comissões ainda não pagas</small></div>
+  </div>`;
+
+  const conteudo = `<header class="cabeca"><div><h1>Representantes</h1><p>Toque num representante para ver contato, vendas, comissões e os controles.</p></div></header>
+${avisos}${kpis}
+<section class="cartao"><h2>Lista de representantes</h2>
+  <div class="rp-cab" aria-hidden="true"><span>Nome e login</span><span>Códigos</span><span>${nomeMes(mes)}</span><span>A receber</span><span>Acesso</span><span></span></div>
+  <div class="lista">${linhas}</div>
+  <details class="rp novo"><summary><span class="rp-nome"><b>+ Cadastrar representante aqui (sem o Painel)</b></span></summary>
+    <div class="rp-corpo"><form method="post" action="/api/admin/representante" class="bloco">
       <input type="hidden" name="acao" value="criar">
-      <label>Nome<input name="nome" required></label>
-      <label>Login<input name="login" required autocapitalize="none" placeholder="ex.: nome.sobrenome"></label>
-      <label>Senha inicial<input name="senha_inicial" type="text" minlength="8" required autocomplete="off"></label>
-      <label>% de comissão<input name="comissao_pct" inputmode="decimal" placeholder="5"></label>
-      <label>Códigos (os mesmos do Painel, separados por vírgula)<input name="cupons" required></label>
-      <button>Cadastrar</button>
-    </form></details></div></section>`;
-  const html = molduraAdmin({ titulo: 'Representantes', ativo: 'representantes', conteudo, css: ADMIN_REP_PAG_CSS + ADMIN_REP_CSS });
+      <div class="campos">
+        <label>Nome<input name="nome" required></label>
+        <label>Login<input name="login" required autocapitalize="none" placeholder="ex.: nome.sobrenome"></label>
+        <label>Senha inicial<input name="senha_inicial" type="text" minlength="8" required autocomplete="off"></label>
+        <label>% de comissão<input name="comissao_pct" inputmode="decimal" placeholder="5"></label>
+        <label>Códigos (vírgula)<input name="cupons" required></label>
+        <button>Cadastrar</button>
+      </div>
+    </form></div></details>
+  <p class="info ajuda">Login e senha inicial vêm do Painel da Hera. No 1º acesso em <b>heraevodiaperfumes.com.br/representante</b>, o representante cadastra CPF, e-mail e WhatsApp e troca a senha. Comissão e totais contam só vendas pagas (estorno e recusa não entram).</p>
+</section>`;
+  const html = molduraAdmin({ titulo: 'Representantes', ativo: 'representantes', conteudo, css: ADMIN_REP_CSS + ADMIN_REP_PAG_CSS });
   return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
 
 const ADMIN_REP_PAG_CSS = `
-.grade{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));margin:0 0 18px}
-.ficha{background:#fff;border:1px solid #EADFD8;border-radius:16px;padding:18px 20px;border-top:4px solid #B88F3F}.ficha.off{opacity:.6;border-top-color:#ccc}
-.ficha header{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin-bottom:12px}.ficha h3{font-size:21px;flex:1 1 100%}
-.ficha dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 14px;margin:0;font-size:14px}.ficha dt{color:#7A4B56;font-size:12px;padding-top:2px}.ficha dd{margin:0;word-break:break-word}
-.controles .reps{border:0;padding:0;margin:0}
-.campos{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));align-items:end}
-.cabeca .btn{flex:none}`;
+.lista{display:flex;flex-direction:column;gap:8px}
+.rp-cab,.rp summary{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1.2fr) 150px 120px 150px 20px;gap:14px;align-items:center}
+.rp-cab{padding:0 16px 8px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#88072B;font-weight:600}
+.rp{border:1px solid #EADFD8;border-radius:14px;background:#fff;overflow:hidden;margin:0;padding:0}.rp.off{opacity:.65}.rp[open]{border-color:#C9A9B1;box-shadow:0 6px 20px rgba(59,11,24,.06)}
+.rp summary{list-style:none;cursor:pointer;padding:13px 16px}.rp summary::-webkit-details-marker{display:none}.rp summary:hover{background:#FCF8F5}
+.rp summary small{display:block;color:#7A4B56;font-size:12px;font-weight:400;margin-top:2px}
+.rp-nome b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rp-cod{display:flex;gap:5px;flex-wrap:wrap}.tag{background:#F3E6E9;border-radius:6px;padding:2px 8px;font-size:12px;font-weight:600}
+.rp-num .so-cel{display:none}.rp-num b{white-space:nowrap}.receber{color:#88072B}
+.p-seta{display:block;width:10px;height:10px;justify-self:center;border-right:2px solid #88072B;border-bottom:2px solid #88072B;transform:translateY(-3px) rotate(45deg);transition:transform .2s}
+.rp[open] .p-seta{transform:translateY(3px) rotate(225deg)}
+.rp-corpo{border-top:1px solid #F0E6E0;padding:16px;background:#FDFBF9;display:flex;flex-direction:column;gap:14px}
+.rp-dados{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+.rp h4,.bloco h4{margin:0 0 8px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#88072B}
+.rp dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;margin:0}.rp dt{color:#7A4B56;font-size:12px;padding-top:1px}.rp dd{margin:0;word-break:break-word}
+.pagos{list-style:none;margin:0;padding:0}.pagos li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:6px 0;border-bottom:1px solid #F0E6E0}.pagos li small{color:#7A4B56;flex:1 1 auto}
+.bloco{background:#fff;border:1px solid #EADFD8;border-radius:12px;padding:14px}
+.campos{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));align-items:end}
+.rp-acoes{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.perigo{background:#fff;color:#9a1c1c;border:1px solid #e3b3b3}.perigo:hover{background:#fdf0f0}
+.aviso-painel{background:#FFFBEF;border:1px solid #F0DFA8;border-radius:10px;padding:10px 12px;margin:0}
+.rp.novo{margin-top:10px;border-style:dashed}.rp.novo summary{grid-template-columns:1fr}
+.vazio{padding:24px;text-align:center;color:#7A4B56;background:#FCF8F5;border-radius:12px;margin:0}.ajuda{margin:16px 0 0}
+@media (max-width:900px){
+  .rp-cab{display:none}
+  .rp summary{grid-template-columns:minmax(0,1fr) auto;gap:8px 12px}
+  .rp-nome{grid-column:1}.rp-st{grid-column:2;grid-row:1}.rp-cod{grid-column:1/3}.rp-num{grid-column:auto}.p-seta{display:none}
+  .rp-num .so-cel{display:block}.rp-rec{text-align:right;align-self:end}
+  .rp-acoes{justify-content:stretch}.rp-acoes form,.rp-acoes button{width:100%}
+}`;
 export const ADMIN_REP_CSS = `.reps h2{font-family:Marcellus,Georgia,serif;font-weight:400;font-size:21px;margin:0 0 10px}
 .rep{border:1px solid #EADFD8;border-radius:14px;padding:14px 16px;margin:0 0 10px;background:#fff}.rep[open]{background:#FDFBF9}.rep.off{opacity:.6}.rep summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:14px}
 .rep form.campos{margin-top:12px}.rep .pagar{border-top:1px dashed #eadfd8;padding-top:12px}.info{font-size:13px;color:#7A4B56}.acoes{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}

@@ -56,6 +56,8 @@ Quando a cliente volta do Mercado Pago, o site **não confia no endereço da vol
 
 Menu lateral (Pedidos, Vendas por código, Representantes, Integrações), números do mês no topo e a lista de pedidos com filtros por etapa (Aguardando, Em separação, Enviado, Entregue). Toque num pedido para abrir: itens, cliente, endereço, campos de entrega e os botões de Bling e SuperFrete. Depois de salvar, o painel volta aberto no mesmo pedido.
 
+Em **Representantes** (/admin/representantes): números do mês no topo (ativos, vendido com código, comissão e quanto falta pagar) e uma lista com uma linha por representante (nome e login, códigos, vendas do mês, a receber e situação do acesso). Toque numa linha para ver contato, vendas, comissões pagas e os botões (marcar comissão como paga, editar, mandar link de nova senha, desativar).
+
 ### Pop-up de promoções
 
 Aparece uma vez só, 3 segundos depois que a pessoa entra no site, e não volta por 7 dias (nem a cada página). Não aparece se a pessoa já estiver no carrinho, na finalização, no pagamento ou em Minha conta.
