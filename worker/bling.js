@@ -377,3 +377,6 @@ export async function statusBling(env) {
   const t = blingConfigurado(env) ? await env.DB.prepare('SELECT conectado_em, expira_em, erro, atualizado_em FROM bling_tokens WHERE id = 1').first() : null;
   return { configurado: blingConfigurado(env), conectado: !!(t && !t.erro), conectado_em: t && t.conectado_em, aviso: t && t.erro, emissao_automatica: env.BLING_EMITIR_NFE === '1', ncm: env.BLING_NCM || '' };
 }
+
+// conferência leve para a aba "Conexões" do Painel: uma leitura de 1 pedido (não grava nada no Bling)
+export async function testarBling(env) { await bling(env, 'GET', '/pedidos/vendas?pagina=1&limite=1'); return true; }

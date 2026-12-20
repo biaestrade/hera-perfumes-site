@@ -569,7 +569,7 @@ export async function aplicarRepresentantesDoPainel(env, h, listaReps, listaCupo
   const chaveNomeDe = n => 'nome:' + String(n || '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ');
   const codigosNoSite = new Set(((await env.DB.prepare('SELECT codigo FROM cupons').all()).results || []).map(c => c.codigo));
   const vistos = new Set();
-  let novos = 0, convites = 0, desativados = 0, senhas = 0;
+  let novos = 0, convites = 0, desativados = 0, senhas = 0, pendentes = 0;
   for (const r of lista) {
     let rep = existentes.find(x => x.painel_id === r.chave)
       || (r.email && existentes.find(x => x.email === r.email))
@@ -602,7 +602,11 @@ export async function aplicarRepresentantesDoPainel(env, h, listaReps, listaCupo
       rep = await env.DB.prepare('SELECT * FROM representantes WHERE id = ?1').bind(rep.id).first();
     }
     vistos.add(rep.id);
-    if (r.senha_inicial && rep.login) {
+    // senha_inicial só vale para quem ainda não tem senha no site (representante novo ou com acesso pendente).
+    // Quem já tem senha mantém a dela: o Painel manda os antigos sem senha_inicial, e isso nunca reseta nem desativa.
+    // Novo sem senha_inicial (ou com menos de 8 caracteres): o cadastro é criado e o acesso fica pendente até a senha chegar.
+    if (!rep.senha_hash && !(r.senha_inicial && rep.login)) pendentes++;
+    if (r.senha_inicial && rep.login && !rep.senha_hash) {
       const marca = await h.hashDe('hera-rep:' + r.chave + ':' + r.senha_inicial);
       if (marca !== rep.senha_inicial_marca) {
         await env.DB.prepare('UPDATE representantes SET senha_hash = ?2, precisa_cadastro = 1, senha_inicial_marca = ?3, atualizado_em = ?4 WHERE id = ?1')
@@ -651,7 +655,7 @@ export async function aplicarRepresentantesDoPainel(env, h, listaReps, listaCupo
       desativados++;
     }
   }
-  return `representantes do Painel (${fonte}): ${lista.length} na lista${novos ? ', ' + novos + ' novos' : ''}${senhas ? ', ' + senhas + ' senhas iniciais aplicadas' : ''}${convites ? ', ' + convites + ' links de senha enviados' : ''}${desativados ? ', ' + desativados + ' desativados' : ''}`;
+  return `representantes do Painel (${fonte}): ${lista.length} na lista${novos ? ', ' + novos + ' novos' : ''}${senhas ? ', ' + senhas + ' senhas iniciais aplicadas' : ''}${pendentes ? ', ' + pendentes + ' aguardando senha inicial' : ''}${convites ? ', ' + convites + ' links de senha enviados' : ''}${desativados ? ', ' + desativados + ' desativados' : ''}`;
 }
 
 export async function representantesParaPainel(env) {
