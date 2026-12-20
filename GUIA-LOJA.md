@@ -22,7 +22,22 @@ Cliente no site  ──►  Carrinho ("Minha lista")  ──►  "Pagar agora"
                    Mercado Pago avisa o servidor ──► venda registrada (com a comissão)
 ```
 
-- **O pedido pelo WhatsApp continua igual**, como alternativa. Se a cliente digitar um código de representante, ele vai junto na mensagem.
+- **O pedido pelo WhatsApp continua igual**, como alternativa: agora é um botão verde **"Finalizar pelo WhatsApp"** ao lado do botão de pagar. Se a cliente digitar um código de representante, ele vai junto na mensagem.
+
+### Compra sem conta (visitante)
+
+Quem **não está logado** pode comprar sem criar conta:
+
+1. No carrinho, toca em **"Finalizar compra"**. Abre um formulário curto ali mesmo: nome completo, e-mail, celular com DDD, CPF (para a nota fiscal), CEP e número. Com o CEP, a rua, o bairro e a cidade aparecem sozinhos.
+2. Marca a caixa obrigatória **"Li e aceito a política de compra e de privacidade…"** (LGPD). A caixa **"Quero receber novidades"** vem desmarcada; só quem marcar entra na lista de e-mails (origem "compra sem conta").
+3. Toca em **"Ir para o pagamento"**, confere os dados e escolhe Pix ou cartão. A partir daí é o mesmo Mercado Pago, o mesmo cálculo de preço, cupom e frete (sempre refeito no servidor), o mesmo Bling, os mesmos e-mails e a mesma etiqueta.
+4. Depois de pagar, a página mostra o **número do pedido** e o convite opcional **"Crie uma senha para acompanhar seus pedidos"**. Ela escolhe a senha, recebe um link no e-mail do pedido e, ao confirmar, a conta já vem com nome, celular, CPF, endereço e o pedido em Minha conta. Se o e-mail já tinha conta com senha, o site pede para ela entrar com a senha de sempre (nada é trocado).
+
+Quem **já tem conta e está logado** continua exatamente como antes (dados salvos, sem formulário).
+
+- **Proteção contra abuso:** no máximo 12 tentativas de pedido por hora do mesmo aparelho/rede (IP) e 6 por hora do mesmo CPF. Passou disso, o site pede para esperar ou finalizar pelo WhatsApp.
+- **No painel /admin**, o pedido aparece com a marca **"compra sem conta"**. No banco, `pedidos.visitante = 1`.
+- **Anúncios (Meta e Google):** "Iniciar compra" dispara quando a cliente toca em "Ir para o pagamento" com o formulário válido; "Compra" dispara na volta do pagamento aprovado, com o mesmo código `pedido-<número>` da compra com conta (assim a Meta não conta duas vezes).
 - **Os preços**: o servidor sempre recalcula pelo `produtos.json`. Mesmo que alguém altere o preço no navegador, não adianta nada.
 - **Os cupons** ficam no banco de dados do Cloudflare, **não** no GitHub. O repositório do site é público, e qualquer pessoa poderia ver os códigos.
 
@@ -245,3 +260,10 @@ Ainda **não** faça isto. É o roteiro para quando os testes estiverem ok:
 5. Desative os cupons de teste e cadastre os reais.
 6. Aprove o Pull Request no GitHub (é isso que publica o site).
 7. Faça uma compra real de valor baixo e confira na planilha.
+
+### Publicar a compra sem conta (uma vez só)
+
+1. Criar as colunas novas no banco da loja: `npx wrangler d1 migrations apply hera-loja --remote` (aplica a `0023_compra_visitante.sql`).
+2. Publicar o servidor: `npx wrangler deploy`.
+3. Levar o `index.html` para a `main` (o GitHub Pages publica o site e a Action refaz o `/arquetipos` sozinha).
+4. Teste final: uma compra real de valor baixo **sem estar logada** (janela anônima), paga com Pix. Conferir o pedido no Mercado Pago, no Bling e o e-mail de confirmação.

@@ -19,6 +19,8 @@
  *   POST /api/entrar        envia o link de entrada para o e-mail da cliente (também serve para "esqueci a senha")
  *   POST /api/entrar/confirmar  troca o link por uma sessão (a cliente fica conectada)
  *   GET  /api/minha-conta   pedidos da cliente conectada, com situação da entrega
+ *   POST /api/pedido-visitante  compra sem conta: dados de entrega no próprio pedido (mesmo cálculo e pagamento do /api/pagar)
+ *   POST /api/visitante/criar-conta  convite depois da compra sem conta: escolhe a senha e confirma pelo e-mail do pedido
  *   POST /api/sair          desconecta
  *   GET  /admin             painel da Hera para pôr rastreio e situação da entrega (mesma senha do relatório)
  *   POST /api/admin/pedido  salva o que foi preenchido no painel
@@ -96,6 +98,12 @@ export default {
         case 'POST /api/pagar':
           if (!cors) return json({ erro: 'Origem não permitida.' }, 403);
           return json(await pagar(request, env), 200, cors);
+        case 'POST /api/pedido-visitante': // compra sem conta
+          if (!cors) return json({ erro: 'Origem não permitida.' }, 403);
+          return json(await pedidoVisitante(request, env, ctx), 200, cors);
+        case 'POST /api/visitante/criar-conta': // convite "Crie uma senha" depois da compra sem conta
+          if (!cors) return json({ erro: 'Origem não permitida.' }, 403);
+          return json(await criarContaVisitante(request, env), 200, cors);
         case 'POST /api/mp-webhook':
           return await webhook(request, env, url, ctx);
         case 'GET /api/bling/conectar':
@@ -695,11 +703,19 @@ async function pagar(request, env) {
   const emailCliente = sessao.email;
   const perfil = await env.DB.prepare('SELECT * FROM clientes WHERE email = ?1').bind(emailCliente).first();
   if (!perfilCompleto(perfil)) throw new ErroCliente('Complete seus dados de entrega em Minha conta para finalizar a compra.');
+  return await criarPagamento(request, env, await lerCorpo(request), emailCliente, perfil, null);
+}
+
+// Cria o pedido no banco e o pagamento no Mercado Pago. Usado pela compra com conta (/api/pagar) e pela
+// compra sem conta (/api/pedido-visitante): preço, cupom e frete são sempre recalculados aqui.
+// visitante = null (com conta) ou { tokenHash, aceite_em } (sem conta).
+async function criarPagamento(request, env, corpo, emailCliente, perfil, visitante) {
   if (!env.MP_ACCESS_TOKEN) throw new Error('MP_ACCESS_TOKEN não configurado');
   if (!env.DB) throw new Error('banco D1 não configurado');
-  const corpo = await lerCorpo(request);
   const c = await calcular(env, corpo, perfil.cep);
-  if (c.freteAtivo && !c.freteEscolhido) throw new ErroCliente('Não conseguimos calcular o frete para o CEP da sua conta. Confira o CEP em Minha conta ou fale com a Hera pelo WhatsApp.');
+  if (c.freteAtivo && !c.freteEscolhido) throw new ErroCliente(visitante
+    ? 'Não conseguimos calcular o frete para esse CEP. Confira o CEP ou fale com a Hera pelo WhatsApp.'
+    : 'Não conseguimos calcular o frete para o CEP da sua conta. Confira o CEP em Minha conta ou fale com a Hera pelo WhatsApp.');
   if (corpo.cupom && !c.cupom) throw new ErroCliente('Esse código promocional não é válido. Corrija ou apague o código.');
   // O valor cobrado é sempre o calculado aqui (preços do Painel; reserva: produtos.json), nunca o do navegador.
   // Se o preço que a cliente viu no carrinho (preco_visto, em centavos) mudou, não abre o pagamento: devolve os
@@ -721,15 +737,17 @@ async function pagar(request, env) {
 
   await env.DB.prepare(
     `INSERT INTO pedidos (id, criado_em, modo, itens, subtotal_centavos, desconto_centavos, frete_centavos, total_centavos,
-       cupom, representante, comissao_pct, comissao_centavos, status, atualizado_em, email_cliente, entrega)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 'criado', ?2, ?13, ?14)`
+       cupom, representante, comissao_pct, comissao_centavos, status, atualizado_em, email_cliente, entrega, visitante, visitante_token_hash)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 'criado', ?2, ?13, ?14, ?15, ?16)`
   ).bind(
     pedidoId, agora, modo,
     JSON.stringify(c.linhas.map(l => ({ id: l.id, titulo: l.titulo, quantidade: l.quantidade, unitario_centavos: l.unitarioCentavos }))),
     c.subtotal, c.desconto, c.frete, c.total,
     c.cupom ? c.cupom.codigo : null, c.cupom ? c.cupom.representante : null,
     c.comissaoPct, c.comissaoCentavos, emailCliente,
-    JSON.stringify({ ...entregaDe(perfil), ...(c.freteEscolhido ? { envio: c.freteEscolhido.nome, prazo_dias: c.freteEscolhido.prazo } : {}), pagamento: c.metodo === 'pix' ? 'Pix' : 'Cartão' })
+    JSON.stringify({ ...entregaDe(perfil), ...(c.freteEscolhido ? { envio: c.freteEscolhido.nome, prazo_dias: c.freteEscolhido.prazo } : {}), pagamento: c.metodo === 'pix' ? 'Pix' : 'Cartão',
+      ...(visitante ? { sem_conta: true, aceite_termos_em: visitante.aceite_em } : {}) }),
+    visitante ? 1 : 0, visitante ? visitante.tokenHash : null
   ).run();
 
   const origemApi = new URL(request.url).origin;
@@ -785,6 +803,82 @@ async function pagar(request, env) {
     throw new Error('falha ao criar preferência');
   }
   return { url: mp.init_point, pedido: pedidoId };
+}
+
+/* ------------------------------------------------------- compra sem conta */
+
+// Limites: por IP, 12 pedidos em 1 hora; por CPF, 6 em 1 hora (cada clique em "Pagar" conta como tentativa).
+const VISITANTE_MAX_IP = 12, VISITANTE_MAX_CPF = 6;
+async function pedidoVisitante(request, env, ctx) {
+  const corpo = await lerCorpo(request);
+  const d = corpo && typeof corpo.cliente === 'object' && corpo.cliente ? corpo.cliente : {};
+  const txt = (v, n) => String(v || '').trim().replace(/\s+/g, ' ').slice(0, n);
+  const email = emailValido(d.email);
+  const perfil = {
+    nome: txt(d.nome, 120), cpf: soNumeros(d.cpf), telefone: soNumeros(d.telefone),
+    cep: soNumeros(d.cep), logradouro: txt(d.logradouro, 160), numero: txt(d.numero, 20), complemento: txt(d.complemento, 80),
+    bairro: txt(d.bairro, 80), cidade: txt(d.cidade, 80), uf: txt(d.uf, 2).toUpperCase(),
+  };
+  if (perfil.nome.split(' ').length < 2) throw new ErroCliente('Digite seu nome completo (nome e sobrenome).');
+  if (!email) throw new ErroCliente('Confira o e-mail digitado.');
+  if (perfil.telefone.length < 10 || perfil.telefone.length > 11) throw new ErroCliente('Confira o celular com DDD.');
+  if (!cpfValido(perfil.cpf)) throw new ErroCliente('Confira o CPF: ele precisa ser válido para emitir a nota fiscal.');
+  if (perfil.cep.length !== 8) throw new ErroCliente('Confira o CEP (8 números).');
+  if (!perfil.logradouro || !perfil.numero || !perfil.bairro || !perfil.cidade) throw new ErroCliente('Preencha o endereço completo: rua, número, bairro e cidade.');
+  if (!UFS.includes(perfil.uf)) throw new ErroCliente('Confira o estado (UF).');
+  if (d.aceite !== true) throw new ErroCliente('Para finalizar, aceite a política de compra e de privacidade.');
+
+  // limite de tentativas (por IP e por CPF), antes de falar com o Mercado Pago
+  const agora = new Date().toISOString();
+  const umaHora = new Date(Date.now() - 3600e3).toISOString();
+  const ip = String(request.headers.get('CF-Connecting-IP') || '').slice(0, 64) || 'sem-ip';
+  const chaveIp = 'ip:' + ip, chaveCpf = 'cpf:' + (await hashDe('hera-cpf:' + perfil.cpf)).slice(0, 32);
+  const conta = async k => ((await env.DB.prepare('SELECT COUNT(*) AS n FROM tentativas_visitante WHERE chave = ?1 AND em > ?2').bind(k, umaHora).first()) || {}).n || 0;
+  if (await conta(chaveIp) >= VISITANTE_MAX_IP || await conta(chaveCpf) >= VISITANTE_MAX_CPF)
+    throw new ErroCliente('Muitas tentativas de pedido agora há pouco. Espere um pouco ou finalize pelo WhatsApp com a Hera.');
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO tentativas_visitante (chave, em) VALUES (?1, ?2)').bind(chaveIp, agora),
+    env.DB.prepare('INSERT INTO tentativas_visitante (chave, em) VALUES (?1, ?2)').bind(chaveCpf, agora),
+    env.DB.prepare('DELETE FROM tentativas_visitante WHERE em < ?1').bind(new Date(Date.now() - 86400e3).toISOString()),
+  ]);
+
+  // "Quero receber novidades" (desmarcado por padrão): só entra na lista de e-mails se a cliente marcou
+  if (d.promocoes === true) {
+    const antes = await env.DB.prepare('SELECT ativo FROM newsletter WHERE email = ?1').bind(email).first().catch(() => null);
+    await env.DB.prepare(`INSERT INTO newsletter (email, nome, origem, aceite_em, criado_em, ativo) VALUES (?1, ?2, 'compra sem conta', ?3, ?3, 1)
+      ON CONFLICT(email) DO UPDATE SET ativo = 1, aceite_em = ?3`).bind(email, perfil.nome, agora).run();
+    if (!(antes && antes.ativo)) paraPlanilha(env, ctx, { aba: 'newsletter', email, nome: perfil.nome, origem: 'compra sem conta' });
+  }
+
+  // token que fica só no navegador da cliente: depois do pagamento, prova que é ela no convite "Crie uma senha"
+  const token = tokenNovo();
+  const r = await criarPagamento(request, env, corpo, email, perfil, { tokenHash: await hashDe(token), aceite_em: agora });
+  return { ...r, token };
+}
+
+// Convite depois da compra sem conta: a cliente escolhe uma senha; mandamos o link de confirmação para o e-mail
+// do pedido e, ao confirmar, a conta é criada já com nome, celular, CPF e endereço do pedido.
+async function criarContaVisitante(request, env) {
+  const corpo = await lerCorpo(request);
+  const pedidoId = String(corpo.pedido || '').slice(0, 40), token = String(corpo.token || '');
+  if (!/^HERA-\d{8}-[0-9A-F]{8}$/.test(pedidoId) || !/^[0-9a-f]{64}$/.test(token)) throw new ErroCliente('Não encontramos esse pedido. Crie sua conta em Minha conta.');
+  const p = await env.DB.prepare('SELECT id, email_cliente, entrega, visitante_token_hash FROM pedidos WHERE id = ?1 AND visitante = 1').bind(pedidoId).first();
+  if (!p || !p.visitante_token_hash || p.visitante_token_hash !== await hashDe(token) || !p.email_cliente) throw new ErroCliente('Não encontramos esse pedido. Crie sua conta em Minha conta.');
+  const senha = senhaValida(corpo.senha);
+  const email = p.email_cliente;
+  const existe = await env.DB.prepare('SELECT senha_hash FROM clientes WHERE email = ?1').bind(email).first();
+  if (existe && existe.senha_hash) throw new ErroCliente(`Você já tem conta com ${email}. Entre com sua senha em Minha conta para ver o pedido.`);
+  if (await muitosLinks(env, email)) throw new ErroCliente('Já mandamos alguns e-mails agora há pouco. Confira sua caixa de entrada (e o spam) ou tente de novo em 15 minutos.');
+  let ent = {}; try { ent = JSON.parse(p.entrega || '{}'); } catch (e) {}
+  const r = await enviarLink(request, env, email, {
+    assunto: 'Confirme seu e-mail para criar sua conta Hera', titulo: 'Falta só confirmar seu e-mail',
+    texto: `Toque no botão para confirmar seu e-mail e ativar sua conta. Seus dados de entrega e o pedido ${p.id} já vão estar lá. O link vale por ${LINK_MINUTOS} minutos.`,
+    botao: 'Confirmar e entrar', mensagem: `Quase lá! Enviamos um link para ${email}. Abra o e-mail e toque em "Confirmar e entrar" para ativar sua conta.`,
+  }, { senha_hash: await hashSenha(senha), aceite_promocoes: false, nome: ent.nome || null, telefone: ent.telefone || null });
+  // liga o link ao pedido (o último link criado para esse e-mail)
+  await env.DB.prepare(`UPDATE login_links SET pedido_visitante = ?2 WHERE email = ?1 AND criado_em = (SELECT MAX(criado_em) FROM login_links WHERE email = ?1)`)
+    .bind(email, p.id).run();
+  return r;
 }
 
 /* --------------------------------------------------------------- webhook */
@@ -1321,6 +1415,16 @@ async function confirmarEntrada(request, env, ctx) {
         ON CONFLICT(email) DO UPDATE SET ativo = 1, aceite_em = ?3`).bind(link.email, link.nome || '', agora).run();
       paraPlanilha(env, ctx, { aba: 'newsletter', email: link.email, nome: link.nome || '', origem: 'cadastro' });
       await boasVindasNewsletter(env, ctx, link.email, link.nome || '');
+    }
+  }
+  if (link.pedido_visitante) { // conta criada pelo convite depois da compra sem conta: preenche o que faltar com os dados do pedido
+    const p = await env.DB.prepare('SELECT entrega FROM pedidos WHERE id = ?1 AND email_cliente = ?2').bind(link.pedido_visitante, link.email).first().catch(() => null);
+    let e = null; try { e = p && JSON.parse(p.entrega || 'null'); } catch (x) {}
+    if (e) {
+      await env.DB.prepare(`UPDATE clientes SET cpf = COALESCE(NULLIF(cpf, ''), ?2), cep = COALESCE(NULLIF(cep, ''), ?3), logradouro = COALESCE(NULLIF(logradouro, ''), ?4),
+          numero = COALESCE(NULLIF(numero, ''), ?5), complemento = COALESCE(NULLIF(complemento, ''), ?6), bairro = COALESCE(NULLIF(bairro, ''), ?7),
+          cidade = COALESCE(NULLIF(cidade, ''), ?8), uf = COALESCE(NULLIF(uf, ''), ?9), atualizado_em = ?10 WHERE email = ?1`)
+        .bind(link.email, e.cpf || null, e.cep || null, e.logradouro || null, e.numero || null, e.complemento || null, e.bairro || null, e.cidade || null, e.uf || null, agora).run();
     }
   }
   return { ok: true, sessao: await abrirSessao(env, link.email), email: link.email };
@@ -2330,7 +2434,7 @@ async function painelAdmin(request, env) {
     return `<form method="post" action="/api/admin/pedido" class="ped">
       <input type="hidden" name="id" value="${escHtml(p.id)}">
       <div class="cab"><b>${escHtml(p.id)}</b><span>${escHtml((p.criado_em || '').slice(0, 10))}</span><span class="st st-${escHtml(p.status)}">${escHtml(p.status)}</span><span>${reais(p.total_centavos)}</span></div>
-      <div class="itens">${itens}<br><small>${escHtml(p.email_cliente || 'sem e-mail')}${p.cupom ? ' · código ' + escHtml(p.cupom) : ''}</small>${entHtml}</div>
+      <div class="itens">${itens}<br><small>${escHtml(p.email_cliente || 'sem e-mail')}${p.visitante ? ' · <b>compra sem conta</b>' : ''}${p.cupom ? ' · código ' + escHtml(p.cupom) : ''}</small>${entHtml}</div>
       <div class="campos">
         <label>Entrega<select name="status_envio">${opc}</select></label>
         <label>Transportadora<input name="transportadora" value="${escHtml(p.transportadora || '')}" placeholder="Correios, Melhor Envio…"></label>

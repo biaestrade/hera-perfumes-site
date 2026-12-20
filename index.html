@@ -783,6 +783,40 @@ a.btn-avise .ico{width:16px;height:16px;flex:0 0 auto}
 .wa-card{display:block;font-size:12px;color:#1f6b3a;margin-top:2px}
 .tot-wa{margin-top:14px;padding-top:12px;border-top:1px dashed var(--linha);font-size:14px}
 .link-wa{display:block;text-align:center;font-size:14px;font-weight:600;color:#1f6b3a;margin-top:6px}
+/* compra sem conta: formulário dentro do carrinho e os dois jeitos de finalizar lado a lado */
+.acoes-pagar{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.acoes-pagar .btn-pagar{margin:0;min-height:56px;font-size:15px;padding:0 10px;gap:8px}
+.btn-wa-fim{min-height:56px;font-size:15px;padding:0 10px;gap:8px;background:#1f7a45;color:#fff;border-color:#1f7a45}
+.btn-wa-fim:hover{background:#17613a;color:#fff}
+.btn-wa-fim .ico{width:18px;height:18px}
+.vis-form{display:flex;flex-direction:column;gap:10px;margin:14px 0 4px;padding:14px;border:1px solid var(--linha);border-radius:12px;background:#fff}
+.vis-form[hidden]{display:none}
+.vis-tit{display:flex;flex-direction:column;gap:2px;font-size:15px;color:var(--bordo);margin:0}
+.vis-tit span{font-size:12.5px;color:#6b5a5f}
+.vis-tit a{color:var(--carmim);font-weight:600}
+.vis-form label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600;color:#5a4a4f}
+.vis-form label small{display:inline;font-weight:400;color:#8a7a7f;font-size:11.5px}
+.vis-form input:not([type=checkbox]){min-height:44px;padding:0 12px;border:1px solid var(--linha);border-radius:8px;font:inherit;font-size:16px;font-weight:400;color:var(--texto,#2a1a1f);background:#fff;width:100%;box-sizing:border-box}
+.vis-form input:focus{outline:2px solid var(--carmim);outline-offset:1px}
+.vis-form input.invalido{border-color:#b3261e;background:#fff7f6}
+.vis-2{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}
+.vis-end{display:flex;flex-direction:column;gap:10px}
+.vis-end[hidden]{display:none}
+.vis-cid{display:grid;grid-template-columns:1fr 56px;gap:6px}
+.vis-cid input[name=uf]{text-transform:uppercase;text-align:center;padding:0 4px}
+.vis-form .news-aceite{flex-direction:row;font-weight:400}
+.vis-form .news-aceite input{width:18px;height:18px;flex:none}
+.vis-msg{font-size:13px;color:#b3261e;min-height:0}
+.vis-msg:empty{display:none}
+.aviso-login a{color:var(--carmim);font-weight:600}
+.pg-convite{max-width:420px;margin:28px auto 0;padding:20px;border:1px solid var(--linha);border-radius:14px;background:#fff;text-align:left}
+.pg-convite h2{font-size:20px;color:var(--bordo);margin:0 0 6px}
+.pg-convite p{font-size:14px;margin:0 0 12px}
+.pg-convite form{display:flex;flex-direction:column;gap:10px}
+.pg-convite input{min-height:46px;padding:0 12px;border:1px solid var(--linha);border-radius:8px;font:inherit;font-size:16px}
+.pg-convite small{font-size:13px}
+@media (max-width:520px){.vis-2.vis-cel{grid-template-columns:1fr}.vis-form{padding:12px}.acoes-pagar .btn-pagar,.btn-wa-fim{font-size:14px;line-height:1.2;padding:0 8px}.acoes-pagar .btn-pagar svg,.btn-wa-fim .ico{display:none}}
+@media (max-width:340px){.acoes-pagar{grid-template-columns:1fr}.vis-2{grid-template-columns:1fr}}
 /* ---- página do carrinho ---- */
 .btn-pagar{width:100%;min-height:58px;font-size:16px;letter-spacing:.3px}
 .aviso-login{display:block;font-size:12px;color:#6b5a5f;margin:8px 0 0;text-align:center}
@@ -1737,15 +1771,42 @@ body.modo-campanha .topo .nome b,body.modo-campanha .topo .nome small{background
       <div class="tot tot-cartao"><span>No cartão</span><b id="sel-total-online"></b></div>
       <small class="juros-cartao">em até 3x sem juros · de 4x a 12x com os juros do cartão</small>
       <small id="sel-detalhe-online"></small>
-      <button type="button" class="btn btn-pagar" id="sel-pagar"><svg viewBox="0 0 24 24" aria-hidden="true" style="width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Finalizar compra</button>
+      <!-- compra sem conta: aparece quando a cliente não está conectada e toca em "Finalizar compra" -->
+      <form class="vis-form" id="vis-form" novalidate hidden>
+        <p class="vis-tit"><b>Seus dados para a entrega</b><span>Não precisa criar conta. <a href="#minha-conta" id="vis-entrar">Já tenho conta</a></span></p>
+        <label>Nome completo<input name="nome" autocomplete="name" maxlength="120" required></label>
+        <label>E-mail<input name="email" type="email" autocomplete="email" maxlength="254" required></label>
+        <div class="vis-2 vis-cel">
+          <label>Celular com DDD<input name="telefone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="15" placeholder="(11) 91234-5678" required></label>
+          <label><span>CPF <small>(nota fiscal)</small></span><input name="cpf" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" required></label>
+        </div>
+        <div class="vis-2">
+          <label>CEP<input name="cep" inputmode="numeric" autocomplete="postal-code" maxlength="9" placeholder="00000-000" required></label>
+          <label>Número<input name="numero" autocomplete="off" maxlength="20" required></label>
+        </div>
+        <div class="vis-end" id="vis-end" hidden>
+          <label>Rua<input name="logradouro" autocomplete="address-line1" maxlength="160" required></label>
+          <div class="vis-2 vis-cel">
+            <label>Bairro<input name="bairro" maxlength="80" required></label>
+            <label>Cidade / UF<span class="vis-cid"><input name="cidade" autocomplete="address-level2" maxlength="80" required><input name="uf" autocomplete="address-level1" maxlength="2" aria-label="Estado (UF)" required></span></label>
+          </div>
+        </div>
+        <label><span>Complemento <small>(opcional)</small></span><input name="complemento" autocomplete="address-line2" maxlength="80" placeholder="Apto, bloco, casa…"></label>
+        <label class="news-aceite"><input type="checkbox" name="aceite"><span>Li e aceito a <a href="/#politica" target="_blank" rel="noopener">política de compra</a> e a <a href="/#politica/privacidade" target="_blank" rel="noopener">política de privacidade</a>, e autorizo a Hera a usar meus dados para processar o pedido, emitir a nota fiscal e fazer a entrega. <small>(obrigatório)</small></span></label>
+        <label class="news-aceite"><input type="checkbox" name="promocoes"><span>Quero receber novidades e ofertas da Hera por e-mail.</span></label>
+        <small id="vis-msg" class="vis-msg" aria-live="polite"></small>
+      </form>
+      <div class="acoes-pagar">
+        <button type="button" class="btn btn-pagar" id="sel-pagar"><svg viewBox="0 0 24 24" aria-hidden="true" style="width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Finalizar compra</button>
+        <a class="btn btn-wa btn-wa-fim" id="sel-enviar" target="_blank" rel="noopener" href="#"><svg class="ico" aria-hidden="true"><use href="#i-wa"/></svg>Finalizar pelo WhatsApp</a>
+      </div>
       <small id="sel-pagar-msg" aria-live="polite" style="margin:8px 0 0"></small>
       <div class="selos-mini" aria-label="Compra segura"><span><svg><use href="#i-cadeado"/></svg>Pagamento seguro pelo Mercado Pago</span><span><svg><use href="#i-nota"/></svg>Nota fiscal</span><span><svg><use href="#i-rastreio"/></svg>Rastreio</span></div>
-      <small class="aviso-login" id="sel-aviso-login">Para finalizar, você entra na sua conta (ou cria uma em 1 minuto). Seu carrinho fica guardado.</small>
+      <small class="aviso-login" id="sel-aviso-login">Compre sem criar conta: é só preencher seus dados de entrega. Já tem conta? <a href="#minha-conta" data-entrar-carrinho>Entre</a> para usar os dados salvos.</small>
     </div>
     <div class="tot tot-wa" hidden><span>Pelo WhatsApp</span><b id="sel-total"></b></div>
     <small id="sel-outros" hidden></small>
     <p class="aviso-offline" id="sel-offline" hidden>O pagamento online abre em breve. Enquanto isso, fale com a Hera pelo <a href="https://wa.me/5511913184495" target="_blank" rel="noopener">WhatsApp</a>.</p>
-    <a class="link-wa" id="sel-enviar" target="_blank" rel="noopener" href="#">Prefere pedir pelo WhatsApp? Mandar o carrinho para a Hera →</a>
   </div>
 </aside>
 <script>
@@ -1984,7 +2045,17 @@ var ORIG_PAGAR=document.getElementById('sel-pagar').innerHTML;
 document.getElementById('sel-pagar').addEventListener('click',function(){
   var m=document.getElementById('sel-pagar-msg');
   if(!SEL.length) return;
-  if(!sessaoConta()){ pedeLoginParaComprar(); return; }
+  if(!sessaoConta()){ // compra sem conta: formulário no próprio carrinho
+    m.textContent='';
+    var f=document.getElementById('vis-form');
+    if(f.hidden){ mostraVisitante(true); return; }
+    var p=leVisitante(); if(!p) return;
+    VISITANTE=p;
+    gaEv('begin_checkout',{currency:'BRL',value:gaItens().reduce(function(t,i){return t+i.price*i.quantity;},0),items:gaItens()});
+    abreConfirmacao(p);
+    return;
+  }
+  VISITANTE=null;
   m.textContent='';
   carregaPerfil().then(function(r){
     if(!r.completo){ pedeDadosParaComprar(); return; }
@@ -2001,9 +2072,13 @@ function pagarAgora(metodo){
   var dados=pedidoAtual(); dados.metodo=metodo;
   // preço que a cliente está vendo (centavos): se mudou no Painel, o servidor não cobra sem avisar
   dados.itens.forEach(function(i){ var p=porId(i.id); if(p && p.preco>0) i.preco_visto=Math.round(p.preco*100); });
-  api('/api/pagar',dados).then(function(j){
+  var semConta=!!VISITANTE && !sessaoConta();
+  if(semConta) dados.cliente=VISITANTE;
+  api(semConta?'/api/pedido-visitante':'/api/pagar',dados).then(function(j){
     if(!j.url) throw new Error('Não foi possível abrir o pagamento.');
     try{ var gc=COTACAO&&!COTACAO.erro?(metodo==='pix'&&COTACAO.pix?COTACAO.pix.total:(COTACAO.cartao?COTACAO.cartao.total:COTACAO.total)):0; sessionStorage.setItem('hera_ga_pedido',JSON.stringify({pedido:j.pedido,valor:(gc||0)/100,itens:gaItens()})); }catch(e){}
+    // compra sem conta: guarda no aparelho o número e a "chave" do pedido para o convite "Crie uma senha" depois do pagamento
+    if(semConta && j.token){ try{ localStorage.setItem('hera_visitante_pedido',JSON.stringify({pedido:j.pedido,token:j.token,email:VISITANTE.email,em:Date.now()})); }catch(e){} }
     location.href=j.url;
   }).catch(function(e){ b.innerHTML=antes; document.getElementById('conf-pix').disabled=false; document.getElementById('conf-ok').disabled=false;
     if(/Entre na sua conta/.test(e.message)){ fechaConfirmacao(); guardaSessao(''); marcaConta(); pedeLoginParaComprar(); return; }
@@ -2466,6 +2541,7 @@ function mostrarPagamento(st){
     '<a class="btn btn-wa" target="_blank" rel="noopener" href="https://wa.me/' + WHATSAPP + '?text=' + encodeURIComponent(waMsg) + '"><svg class="ico"><use href="#i-wa"/></svg>Falar com a Hera</a>';
   var t = document.querySelector('[data-abre-lista-pg]'); if (t) t.addEventListener('click', function(){ abreLista(true); });
   document.title = c.eyebrow + ' — Hera Perfumes';
+  if (typeof conviteVisitante === 'function') conviteVisitante(st); // compra sem conta: número do pedido e convite para criar senha
 }
 (function(){
   var q = new URLSearchParams(location.search), st = q.get('pagamento');
@@ -2902,7 +2978,7 @@ function abreConfirmacao(p){
   var temPix=DESCONTO_PIX>0 && !document.querySelector('#sel-online .tot-pix').hidden && totPix && totPix!=='—';
   document.getElementById('conf-dados').innerHTML=
     '<dt>Nome</dt><dd>'+esc(p.nome)+'</dd><dt>CPF</dt><dd>'+esc(fmtCPF(p.cpf))+'</dd><dt>WhatsApp</dt><dd>'+esc(fmtTel(p.telefone))+'</dd>'+
-    '<dt>E-mail</dt><dd>'+esc(EMAIL_CONTA||document.getElementById('conta-email').textContent||'')+'</dd><dt>Entrega</dt><dd>'+esc(enderecoTexto(p))+'</dd>';
+    '<dt>E-mail</dt><dd>'+esc(p.email||EMAIL_CONTA||document.getElementById('conta-email').textContent||'')+'</dd><dt>Entrega</dt><dd>'+esc(enderecoTexto(p))+'</dd>';
   var n=SEL.reduce(function(s,x){return s+x.q;},0);
   var fe=COTACAO && COTACAO.frete_calculado ? (COTACAO.fretes||[]).filter(function(x){return x.id===COTACAO.servico;})[0] : null;
   document.getElementById('conf-resumo').innerHTML='<span>'+n+(n>1?' perfumes':' perfume')+(fe?' + frete '+esc(fe.nome)+' ('+esc(prazoTxt(fe.prazo))+')':'')+'</span><b>'+esc(temPix?totPix:tot)+'</b>';
@@ -2920,9 +2996,139 @@ function rotulosPagar(temPix,totPix,tot){
 function fechaConfirmacao(){ document.getElementById('conf').hidden=true; document.getElementById('conf-fundo').hidden=true; }
 document.getElementById('conf-fechar').addEventListener('click',fechaConfirmacao);
 document.getElementById('conf-fundo').addEventListener('click',fechaConfirmacao);
-document.getElementById('conf-editar').addEventListener('click',function(){ fechaConfirmacao(); pedeDadosParaComprar(); });
+document.getElementById('conf-editar').addEventListener('click',function(){
+  fechaConfirmacao();
+  if(VISITANTE && !sessaoConta()){ mostraVisitante(true); return; } // compra sem conta: volta para o formulário do carrinho
+  pedeDadosParaComprar();
+});
 document.getElementById('conf-ok').addEventListener('click',function(){ pagarAgora('cartao'); });
 document.getElementById('conf-pix').addEventListener('click',function(){ pagarAgora('pix'); });
+
+/* ---- compra sem conta (visitante): formulário curto no carrinho ---- */
+var VISITANTE=null; // dados da compra sem conta (só quando a cliente não está conectada)
+var ROTULO_VIS='<svg viewBox="0 0 24 24" aria-hidden="true" style="width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Ir para o pagamento';
+function cpfOk(c){
+  c=soNum(c); if(c.length!==11 || /^(\d)\1{10}$/.test(c)) return false;
+  for(var t=9;t<11;t++){ var s=0; for(var i=0;i<t;i++) s+=Number(c[i])*(t+1-i); if(((s*10)%11)%10!==Number(c[t])) return false; }
+  return true;
+}
+function emailOk(e){ return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(e||'').trim()); }
+// a conta que já está conectada nunca vê o formulário
+function estadoVisitante(){
+  var logado=!!sessaoConta(), f=document.getElementById('vis-form');
+  if(logado){ f.hidden=true; VISITANTE=null; }
+  document.getElementById('sel-aviso-login').hidden=logado || !f.hidden; // com o formulário aberto, o aviso é repetido
+  document.getElementById('sel-pagar').innerHTML=(!logado && !f.hidden)?ROTULO_VIS:ORIG_PAGAR;
+}
+function mostraVisitante(on){
+  var f=document.getElementById('vis-form');
+  f.hidden=!on || !!sessaoConta();
+  estadoVisitante();
+  if(!f.hidden){
+    restauraVisitante();
+    var vazio=[].filter.call(f.querySelectorAll('input:not([type=checkbox])'),function(i){ return !i.value && i.name!=='complemento' && !i.closest('[hidden]'); })[0];
+    setTimeout(function(){ f.scrollIntoView({behavior:'smooth',block:'start'}); if(vazio) vazio.focus({preventScroll:true}); },60);
+  }
+}
+// guarda o que foi digitado só neste aparelho (sessão do navegador), para não perder ao navegar pelo site
+function salvaVisitanteRascunho(){
+  var f=document.getElementById('vis-form'), d={};
+  ['nome','email','telefone','cpf','cep','numero','complemento','logradouro','bairro','cidade','uf'].forEach(function(k){ d[k]=f[k].value; });
+  d.promocoes=f.promocoes.checked;
+  try{ sessionStorage.setItem('hera_visitante_rascunho',JSON.stringify(d)); }catch(e){}
+}
+function restauraVisitante(){
+  var f=document.getElementById('vis-form'), d=null;
+  try{ d=JSON.parse(sessionStorage.getItem('hera_visitante_rascunho')||'null'); }catch(e){}
+  if(d){ Object.keys(d).forEach(function(k){ if(k==='promocoes') f.promocoes.checked=!!d[k]; else if(f[k] && !f[k].value) f[k].value=d[k]||''; }); }
+  if(!f.cep.value && CEP_FRETE && CEP_FRETE.length===8) f.cep.value=fmtCEP(CEP_FRETE); // CEP já digitado no frete
+  if(soNum(f.cep.value).length===8) cepVisitante(false); else document.getElementById('vis-end').hidden=!f.logradouro.value;
+}
+function cepVisitante(trocaFrete){
+  var f=document.getElementById('vis-form'), c=soNum(f.cep.value), m=document.getElementById('vis-msg');
+  if(c.length!==8) return;
+  if(trocaFrete!==false && c!==CEP_FRETE){ CEP_FRETE=c; salvaSel(); COTACAO=null; atualizaSel(); cotarAgora(); } // o frete passa a ser calculado para este CEP
+  buscaCep(c).then(function(d){
+    var end=document.getElementById('vis-end'); end.hidden=false;
+    if(d && !d.erro){
+      if(d.logradouro || !f.logradouro.value) f.logradouro.value=d.logradouro||f.logradouro.value;
+      if(d.bairro || !f.bairro.value) f.bairro.value=d.bairro||f.bairro.value;
+      f.cidade.value=d.localidade||f.cidade.value; f.uf.value=d.uf||f.uf.value;
+      m.textContent='';
+      if(!f.logradouro.value) setTimeout(function(){ f.logradouro.focus(); },30);
+    } else if(d && d.erro){ m.textContent='Não encontramos esse CEP. Confira os números ou preencha o endereço.'; }
+    salvaVisitanteRascunho();
+  });
+}
+// confere tudo no navegador antes de seguir (o servidor confere de novo)
+function leVisitante(){
+  var f=document.getElementById('vis-form'), m=document.getElementById('vis-msg');
+  var t=function(k){ return String(f[k].value||'').trim().replace(/\s+/g,' '); };
+  var p={nome:t('nome'),email:t('email').toLowerCase(),telefone:soNum(f.telefone.value),cpf:soNum(f.cpf.value),cep:soNum(f.cep.value),
+    numero:t('numero'),complemento:t('complemento'),logradouro:t('logradouro'),bairro:t('bairro'),cidade:t('cidade'),uf:t('uf').toUpperCase(),
+    aceite:f.aceite.checked,promocoes:f.promocoes.checked};
+  f.querySelectorAll('.invalido').forEach(function(i){ i.classList.remove('invalido'); });
+  var erro=function(campo,txt){ m.textContent=txt; if(campo){ f[campo].classList.add('invalido'); if(f[campo].closest('[hidden]')) document.getElementById('vis-end').hidden=false; f[campo].focus(); } return null; };
+  if(p.nome.split(' ').length<2) return erro('nome','Digite seu nome completo (nome e sobrenome).');
+  if(!emailOk(p.email)) return erro('email','Confira o e-mail: é por ele que chegam a confirmação e a nota fiscal.');
+  if(p.telefone.length<10 || p.telefone.length>11) return erro('telefone','Confira o celular com DDD.');
+  if(!cpfOk(p.cpf)) return erro('cpf','Confira o CPF: ele precisa ser válido para emitir a nota fiscal.');
+  if(p.cep.length!==8) return erro('cep','Confira o CEP (8 números).');
+  if(!p.numero) return erro('numero','Digite o número do endereço (ou S/N).');
+  if(!p.logradouro) return erro('logradouro','Digite o nome da rua.');
+  if(!p.bairro) return erro('bairro','Digite o bairro.');
+  if(!p.cidade) return erro('cidade','Digite a cidade.');
+  if(UFS.indexOf(p.uf)<0) return erro('uf','Confira o estado (UF), por exemplo SP.');
+  if(!p.aceite){ m.textContent='Para finalizar, marque que você aceita a política de compra e de privacidade.'; f.aceite.focus(); return null; }
+  m.textContent='';
+  return p;
+}
+(function(){
+  var f=document.getElementById('vis-form');
+  f.addEventListener('submit',function(e){ e.preventDefault(); document.getElementById('sel-pagar').click(); });
+  f.cpf.addEventListener('input',function(){ this.value=fmtCPF(this.value); });
+  f.telefone.addEventListener('input',function(){ this.value=fmtTel(this.value); });
+  f.cep.addEventListener('input',function(){ var c=soNum(this.value).slice(0,8); this.value=fmtCEP(c); if(c.length===8) cepVisitante(); });
+  f.uf.addEventListener('input',function(){ this.value=this.value.toUpperCase().replace(/[^A-Z]/g,'').slice(0,2); });
+  f.addEventListener('input',function(e){ if(e.target.classList) e.target.classList.remove('invalido'); salvaVisitanteRascunho(); });
+  f.addEventListener('change',salvaVisitanteRascunho);
+  var entrar=function(e){ e.preventDefault(); pedeLoginParaComprar(); };
+  document.getElementById('vis-entrar').addEventListener('click',entrar);
+  document.querySelector('[data-entrar-carrinho]').addEventListener('click',entrar);
+  estadoVisitante();
+  window.addEventListener('hashchange',estadoVisitante);
+  window.addEventListener('storage',estadoVisitante);
+})();
+
+/* ---- depois do pagamento da compra sem conta: convite "Crie uma senha" ---- */
+function conviteVisitante(st){
+  if(st!=='aprovado' && st!=='pendente') return;
+  if(sessaoConta()) return;
+  var v=null; try{ v=JSON.parse(localStorage.getItem('hera_visitante_pedido')||'null'); }catch(e){}
+  if(!v || !v.pedido || !v.token) return;
+  var velho=document.getElementById('pg-convite'); if(velho) velho.remove();
+  var ped=PG_PARAMS.external_reference;
+  if(ped && ped!=='null' && ped!==v.pedido) return;
+  document.getElementById('pg-texto').textContent=(st==='aprovado'?'A confirmação do pedido e, depois, a nota fiscal e o rastreio chegam no seu e-mail ':'Assim que o pagamento for aprovado, a confirmação chega no seu e-mail ')+v.email+'.';
+  document.getElementById('pg-codigo').innerHTML='Número do pedido: <b>'+esc(v.pedido)+'</b>';
+  var a=document.querySelector('#pg-acoes a[href="#minha-conta"]'); if(a) a.remove();
+  var box=document.createElement('div'); box.className='pg-convite'; box.id='pg-convite';
+  box.innerHTML='<h2>Crie uma senha para acompanhar seus pedidos</h2><p>Opcional. Sua conta já vem com os dados desta compra e você vê a separação e o rastreio em Minha conta.</p>'+
+    '<form novalidate><input type="password" name="senha" autocomplete="new-password" minlength="8" maxlength="128" placeholder="Escolha uma senha (mínimo 8 caracteres)" aria-label="Senha"><button type="submit" class="btn btn-pagar" style="min-height:50px">Criar minha conta</button><small aria-live="polite"></small></form>';
+  document.querySelector('#p-pagamento .pag-retorno').appendChild(box);
+  box.querySelector('form').addEventListener('submit',function(e){
+    e.preventDefault();
+    var s=this.senha.value, msg=this.querySelector('small'), b=this.querySelector('button');
+    if(s.length<8){ msg.textContent='A senha precisa ter pelo menos 8 caracteres.'; msg.className='erro'; return; }
+    b.disabled=true; msg.textContent='Criando…'; msg.className='';
+    api('/api/visitante/criar-conta',{pedido:v.pedido,token:v.token,senha:s}).then(function(j){
+      msg.textContent=j.mensagem||'Pronto! Confira seu e-mail para confirmar.'; msg.className='ok';
+      box.querySelector('input').hidden=true; b.hidden=true;
+      if(j.link_teste) msg.innerHTML=esc(msg.textContent)+' <a href="'+esc(j.link_teste)+'">Abrir o link de teste</a>';
+      try{ localStorage.removeItem('hera_visitante_pedido'); sessionStorage.removeItem('hera_visitante_rascunho'); }catch(x){}
+    }).catch(function(er){ b.disabled=false; msg.textContent=er.message; msg.className='erro'; });
+  });
+}
 </script>
 <!-- Cloudflare Web Analytics: conta visitas de forma anônima, sem cookies -->
 <script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "b3e69f26ab594bacac9a51bbd2e6c20a"}'></script>
