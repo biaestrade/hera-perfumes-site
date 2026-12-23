@@ -200,13 +200,23 @@ export async function paginaAdminMidias(request, env, h) {
   const reps = (await env.DB.prepare('SELECT id, nome, ativo FROM representantes ORDER BY ativo DESC, nome').all()).results || [];
   const x = h.escHtml;
   const opcoes = sel => `<option value="">Todos os representantes</option>` + reps.map(r => `<option value="${r.id}"${r.id === sel ? ' selected' : ''}>Só ${x(r.nome)}${r.ativo ? '' : ' (desativado)'}</option>`).join('');
-  const listaTags = sel => `<input name="tags" list="md-tags-sugestao" value="${x(sel)}" maxlength="200" placeholder="post, campanha de natal">`;
+  const presetSlugs = TAGS_SUGERIDAS.map(t => t.toLowerCase());
+  const chipsTags = sel => {
+    const ativos = String(sel || '').split(',').map(t => t.trim().toLowerCase());
+    return TAGS_SUGERIDAS.map(t => `<button type="button" class="chip${ativos.includes(t.toLowerCase()) ? ' ativo' : ''}" data-chip="${t.toLowerCase()}">${t}</button>`).join('');
+  };
+  const extrasDe = sel => String(sel || '').split(',').map(t => t.trim()).filter(t => t && !presetSlugs.includes(t.toLowerCase())).join(', ');
   const cartoes = (await comEnderecos(env, new URL(request.url).origin, lista)).map(m => `<article class="md" data-id="${m.id}">
       <a class="md-capa" href="${x(m.url)}" target="_blank" rel="noopener" aria-label="Abrir ${x(m.titulo)}">${m.capa ? `<img src="${x(m.capa)}" alt="" loading="lazy">` : ''}<span class="md-tipo">${especie(m.tipo)}</span></a>
       <form class="md-form">
         <label>Nome<input name="titulo" value="${x(m.titulo)}" maxlength="100" required></label>
         <label>Quem vê<select name="para">${opcoes(m.representante_id)}</select></label>
-        <label>Tags (vírgula)${listaTags(m.tags)}</label>
+        <div class="md-tags-grupo" data-tags-grupo>
+          <span class="rotulo">Tags</span>
+          <div class="md-chips">${chipsTags(m.tags)}</div>
+          <input class="md-tags-extra" value="${x(extrasDe(m.tags))}" placeholder="outras tags (vírgula)">
+          <input type="hidden" name="tags" value="${x(m.tags)}">
+        </div>
         <small>${tamanhoBr(m.tamanho)} · enviada em ${m.criado_em.slice(0, 10).split('-').reverse().join('/')}</small>
         <div class="md-acoes"><button class="mini">Salvar</button><button type="button" class="mini perigo" data-excluir>Excluir</button></div>
         <p class="md-msg" aria-live="polite"></p>
@@ -216,9 +226,13 @@ export async function paginaAdminMidias(request, env, h) {
 <section class="cartao"><h2>Enviar mídias</h2>
   <div class="md-campos-envio">
     <label class="md-para">Quem vai ver<select id="para">${opcoes(null)}</select></label>
-    <label class="md-para">Tags (vírgula)<input id="tags" list="md-tags-sugestao" placeholder="post, campanha de natal"></label>
+    <div class="md-tags-grupo" data-tags-grupo>
+      <span class="rotulo">Tags</span>
+      <div class="md-chips">${chipsTags('')}</div>
+      <input class="md-tags-extra" placeholder="outras tags (vírgula)">
+      <input type="hidden" id="tags">
+    </div>
   </div>
-  <datalist id="md-tags-sugestao">${TAGS_SUGERIDAS.map(t => `<option value="${x(t.toLowerCase())}">`).join('')}</datalist>
   <label class="md-solta" id="solta"><input type="file" id="arquivos" multiple accept="${Object.keys(TIPOS).map(t => '.' + t).join(',')}">
     <b>Arraste as fotos e os vídeos para cá</b><span>ou toque para escolher · fotos, vídeos e PDF de até 500 MB</span></label>
   <ul class="md-fila" id="fila" aria-live="polite"></ul>
@@ -231,6 +245,10 @@ export async function paginaAdminMidias(request, env, h) {
 
 const CSS = `
 .md-campos-envio{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));margin-bottom:14px}
+.md-tags-grupo .rotulo{display:block;font-size:13px;font-weight:600;margin-bottom:6px;color:#3B0B18}
+.md-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.md-chips .chip{min-height:34px;border:1px solid #C9A9B1;background:#fff;color:#3B0B18;border-radius:999px;padding:0 14px;font:600 12px Montserrat,Arial,sans-serif;cursor:pointer}
+.md-chips .chip.ativo{background:#88072B;border-color:#88072B;color:#fff}
 .md-para{max-width:360px;margin-bottom:0}
 .md-solta{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:150px;padding:20px;border:2px dashed #C9A9B1;border-radius:14px;background:#FCF8F5;text-align:center;cursor:pointer}
 .md-solta b{font-size:15px;color:#3B0B18}.md-solta span{font-weight:400;font-size:13px}.md-solta.sobre,.md-solta:hover,.md-solta:focus-within{border-color:#88072B;background:#F9EFF0}
@@ -283,6 +301,12 @@ const SCRIPT = `(function(){
   ['dragenter','dragover'].forEach(function(t){ solta.addEventListener(t,function(e){ e.preventDefault(); solta.classList.add('sobre'); }); });
   ['dragleave','drop'].forEach(function(t){ solta.addEventListener(t,function(e){ e.preventDefault(); solta.classList.remove('sobre'); if(t==='drop'&&e.dataTransfer.files.length) junta(e.dataTransfer.files); }); });
   window.addEventListener('beforeunload',function(e){ if(ocupado) e.preventDefault(); });
+  function ligaTags(raiz){ var chips=raiz.querySelectorAll('[data-chip]'), extra=raiz.querySelector('.md-tags-extra'), oculto=raiz.querySelector('input[type=hidden]');
+    function atualiza(){ var ativos=Array.prototype.filter.call(chips,function(b){ return b.classList.contains('ativo'); }).map(function(b){ return b.getAttribute('data-chip'); });
+      var extras=(extra.value||'').split(',').map(function(t){ return t.trim().toLowerCase(); }).filter(Boolean); oculto.value=ativos.concat(extras).join(', '); }
+    Array.prototype.forEach.call(chips,function(b){ b.addEventListener('click',function(){ b.classList.toggle('ativo'); atualiza(); }); });
+    extra.addEventListener('input',atualiza); atualiza(); }
+  document.querySelectorAll('[data-tags-grupo]').forEach(ligaTags);
   document.querySelectorAll('.md').forEach(function(c){ var f=c.querySelector('form'), m=c.querySelector('.md-msg'), id=c.getAttribute('data-id');
     function diz(t,erro){ m.textContent=t; m.className='md-msg'+(erro?' erro':''); }
     f.addEventListener('submit',function(e){ e.preventDefault(); chama('mudar',{id:id,titulo:f.titulo.value,para:f.para.value,tags:f.tags.value}).then(function(){ diz('Salvo.'); },function(x){ diz(x.message,true); }); });
