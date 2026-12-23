@@ -54,11 +54,15 @@ Quando a cliente volta do Mercado Pago, o site **não confia no endereço da vol
 
 ### Painel /admin
 
-Menu lateral (Pedidos, Vendas por código, Representantes, Integrações), números do mês no topo e a lista de pedidos com filtros por etapa (Aguardando, Em separação, Enviado, Entregue). Toque num pedido para abrir: itens, cliente, endereço, campos de entrega e os botões de Bling e SuperFrete. Depois de salvar, o painel volta aberto no mesmo pedido.
+Menu lateral (Pedidos, Vendas por código, Representantes, Mídias, Integrações), números do mês no topo e a lista de pedidos com filtros por etapa (Aguardando, Em separação, Enviado, Entregue). Toque num pedido para abrir: itens, cliente, endereço, campos de entrega e os botões de Bling e SuperFrete. Depois de salvar, o painel volta aberto no mesmo pedido.
 
 **Excluir pedidos de teste ou não pagos:** abra o pedido e toque em **"Excluir pedido"** (o botão só aparece em pedido não pago ou de teste; pedido pago de verdade não pode ser excluído). Para limpar de uma vez, **"Excluir não pagos (+24 h)"** no topo da lista tira todos os não pagos com mais de 24 horas. O pedido não é apagado do banco: só some do painel, de Minha conta e dos lembretes de pagamento. Se a cliente pagar depois, o Mercado Pago avisa e o pedido volta sozinho para a lista (coluna `pedidos.excluido_em`, migração 0024).
 
 Em **Representantes** (/admin/representantes): números do mês no topo (ativos, vendido com código, comissão e quanto falta pagar) e uma lista com uma linha por representante (nome e login, códigos, vendas do mês, a receber e situação do acesso). Toque numa linha para ver contato, vendas, comissões pagas e os botões (marcar comissão como paga, editar, mandar link de nova senha, desativar).
+
+Em **Mídias** (/admin/midias): arraste fotos, vídeos ou PDFs (até 500 MB cada) e escolha quem vê: todos os representantes ou um só. Eles aparecem na Área do Representante, em "Mídias para divulgar", para ver e baixar. Dá para trocar o nome, mudar quem vê e excluir. Os arquivos ficam num espaço privado do Cloudflare (R2, bucket `hera-midias`, 10 GB grátis) e os links vencem em até 24 horas. Precisa da migração 0026 no banco.
+
+**Ver como representante**: em Representantes, abra uma linha e toque em "Ver como representante". Abre a tela exata daquele representante (vendas, comissão, códigos e mídias), só para olhar. Não precisa da senha dele e não conta como acesso.
 
 ### Listas novas no hera-site-dados.json (Painel da Hera)
 

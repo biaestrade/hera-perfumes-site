@@ -12,6 +12,8 @@
  * Os helpers (e-mail, hash de senha etc.) vêm do index.js pelo objeto `h`, para não duplicar código.
  */
 
+import { midiasDoRep } from './midias.js';
+
 const REP_PRIMEIRO_ACESSO_HORAS = 48;
 const REP_SENHA_MINUTOS = 60;
 const REP_SESSAO_DIAS = 7;
@@ -278,11 +280,30 @@ async function painel(env, request, rep, mesPedido) {
   return {
     representante: { nome: rep.nome, primeiro_nome: String(rep.nome || '').split(' ')[0], comissao_pct: rep.comissao_pct },
     cupons, meses, mes,
+    midias: await midiasDoRep(env, new URL(request.url).origin, rep.id).catch(e => { console.error('midias', e && e.message); return []; }),
     resumo_mes: { vendas: r.mes_vendas, vendido: r.mes_vendido, comissao: r.mes_comissao, paga: r.mes_paga, pago_em: r.mes_pago_em, a_receber: Math.max(0, r.mes_comissao - r.mes_paga) },
     resumo_total: { vendas: r.total_vendas, vendido: r.total_vendido, comissao: r.total_comissao, paga: r.total_paga, a_receber: r.total_a_receber },
     pagamentos: r.pagos.map(p => ({ mes: p.mes, valor: p.valor_centavos, pago_em: p.pago_em })),
     vendas,
   };
+}
+
+// "Ver como representante" (só com a senha do painel): a mesma página e os mesmos dados que ele vê, só para olhar.
+// Não abre sessão nem conta como acesso dele. Os dados vêm de /api/admin/ver-representante.
+export async function paginaVerComo(request, env, h) {
+  const url = new URL(request.url);
+  const rep = await env.DB.prepare('SELECT id, nome FROM representantes WHERE id = ?1').bind(Number(url.searchParams.get('id')) || 0).first();
+  if (!rep) return new Response('Representante não encontrado.', { status: 404 });
+  const pagina = await env.ASSETS.fetch(new Request(url.origin + '/representante/'));
+  if (!pagina.ok) return new Response('A página do representante não abriu. Tente de novo.', { status: 502 });
+  const dados = JSON.stringify({ id: rep.id, nome: rep.nome }).replace(/</g, '\\u003c');
+  const html = (await pagina.text()).replace('</head>', () => `<script>window.HERA_VER_COMO=${dados}</script></head>`);
+  return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+}
+export async function dadosVerComo(request, env, url, h) {
+  const rep = await env.DB.prepare('SELECT * FROM representantes WHERE id = ?1').bind(Number(url.searchParams.get('id')) || 0).first();
+  if (!rep) return h.json({ erro: 'Representante não encontrado.' }, 404);
+  return h.json(await painel(env, request, rep, url.searchParams.get('mes')));
 }
 
 /* ------------------------------------------------------------------ /admin */
@@ -383,6 +404,7 @@ export async function paginaAdminRepresentantes(request, env, h) {
           </div>
         </form>`}
         <div class="rp-acoes">
+          <a class="btn mini" href="/admin/representantes/ver?id=${rep.id}" target="_blank" rel="noopener">Ver como representante</a>
           ${rep.email ? `<form method="post" action="/api/admin/representante" class="inline"><input type="hidden" name="acao" value="reenviar"><input type="hidden" name="id" value="${rep.id}"><button class="mini borda">Mandar link de nova senha</button></form>` : ''}
           <form method="post" action="/api/admin/representante" class="inline"><input type="hidden" name="acao" value="${rep.ativo ? 'desativar' : 'ativar'}"><input type="hidden" name="id" value="${rep.id}"><button class="mini ${rep.ativo ? 'perigo' : ''}">${rep.ativo ? 'Desativar acesso' : 'Reativar acesso'}</button></form>
         </div>
@@ -450,7 +472,7 @@ const ADMIN_REP_PAG_CSS = `
   .rp summary{grid-template-columns:minmax(0,1fr) auto;gap:8px 12px}
   .rp-nome{grid-column:1}.rp-st{grid-column:2;grid-row:1}.rp-cod{grid-column:1/3}.rp-num{grid-column:auto}.p-seta{display:none}
   .rp-num .so-cel{display:block}.rp-rec{text-align:right;align-self:end}
-  .rp-acoes{justify-content:stretch}.rp-acoes form,.rp-acoes button{width:100%}
+  .rp-acoes{justify-content:stretch}.rp-acoes form,.rp-acoes button,.rp-acoes .btn{width:100%}
 }`;
 export const ADMIN_REP_CSS = `.reps h2{font-family:Marcellus,Georgia,serif;font-weight:400;font-size:21px;margin:0 0 10px}
 .rep{border:1px solid #EADFD8;border-radius:14px;padding:14px 16px;margin:0 0 10px;background:#fff}.rep[open]{background:#FDFBF9}.rep.off{opacity:.6}.rep summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:14px}
@@ -763,6 +785,7 @@ const ICONES = {
   pedidos: '<path d="M4 7h16l-1.5 12h-13z"/><path d="M9 7a3 3 0 0 1 6 0"/>',
   vendas: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   representantes: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.9.7 3.1 2.4 3.5 5.2"/>',
+  midias: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M4 17l5-4 3 2.5 4-4.5 4 4"/>',
   integracoes: '<path d="M8 12h8M10 7H7a5 5 0 0 0 0 10h3M14 7h3a5 5 0 0 1 0 10h-3"/>',
 };
 // favicon do painel: a mesma pena do site (copiada do <link rel="icon"> do index.html)
@@ -774,7 +797,7 @@ export function molduraAdmin({ titulo, ativo, conteudo, css = '' }) {
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>${ADMIN_BASE_CSS}${css}</style></head><body><div class="app">
 <aside class="lado"><div class="marca">HERA<small>PAINEL DA LOJA</small></div>
-<nav aria-label="Painel">${item('pedidos', '/admin', 'Pedidos')}${item('vendas', '/admin#vendas', 'Vendas por código')}${item('representantes', '/admin/representantes', 'Representantes')}${item('integracoes', '/admin#integracoes', 'Integrações')}</nav>
+<nav aria-label="Painel">${item('pedidos', '/admin', 'Pedidos')}${item('vendas', '/admin#vendas', 'Vendas por código')}${item('representantes', '/admin/representantes', 'Representantes')}${item('midias', '/admin/midias', 'Mídias')}${item('integracoes', '/admin#integracoes', 'Integrações')}</nav>
 <div class="pe"><a href="https://heraevodiaperfumes.com.br" target="_blank" rel="noopener">Abrir o site ↗</a></div></aside>
 <main class="conteudo">${conteudo}</main></div></body></html>`;
 }

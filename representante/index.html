@@ -105,6 +105,18 @@ label.campo input:focus{outline:2px solid var(--rosa-antigo);outline-offset:1px;
 .entrega.Entregue{background:#dff2e5;color:var(--verde)}
 .entrega.Enviado{background:#e6eef8;color:#22508a}
 .entrega.Em{background:var(--creme);color:var(--bordo)}
+.vendo{background:var(--dourado-claro);color:var(--bordo);padding:10px 16px;text-align:center;font-size:13px;font-weight:500}.vendo a{font-weight:600}
+.midias{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(min-width:640px){.midias{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.midia{background:#fff;border:1px solid var(--linha);border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
+.midia .capa{position:relative;display:flex;align-items:center;justify-content:center;aspect-ratio:1;background:var(--rosado);text-decoration:none;font-family:var(--serif);font-size:20px}
+.midia .capa img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.midia .capa .toca{position:absolute;width:46px;height:46px;border-radius:50%;background:rgba(59,11,24,.78);display:flex;align-items:center;justify-content:center}
+.midia .capa .toca:after{content:"";border-left:14px solid #fff;border-top:9px solid transparent;border-bottom:9px solid transparent;margin-left:4px}
+.midia .info{padding:12px;display:flex;flex-direction:column;gap:10px;flex:1}
+.midia .info b{font-size:13px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.midia .info small{display:block;font-weight:400;font-size:12px;color:var(--suave);margin-top:2px}
+.midia .copiar{display:flex;align-items:center;justify-content:center;text-decoration:none;margin-top:auto}
 .vazio{background:#fff;border:1px dashed var(--linha);border-radius:16px;padding:22px;text-align:center;color:var(--suave);font-size:14px}
 .pagamentos{font-size:14px;color:var(--texto);padding-left:18px;margin:0}
 .pagamentos li{margin:4px 0}
@@ -197,6 +209,7 @@ footer{padding:20px 0 calc(28px + env(safe-area-inset-bottom));text-align:center
         <div class="bloco" id="bloco-total"></div>
       </div>
       <div class="secao"><h2>Seu código</h2><div id="cupons"></div></div>
+      <div class="secao" id="secao-midias" hidden><h2>Mídias para divulgar</h2><div class="midias" id="midias"></div></div>
       <div class="secao"><h2 id="titulo-vendas">Vendas do mês</h2><div id="vendas"></div></div>
       <div class="secao" id="secao-pagos" hidden><h2>Comissões pagas</h2><div class="bloco"><ul class="pagamentos" id="pagos"></ul></div></div>
     </div>
@@ -211,6 +224,7 @@ footer{padding:20px 0 calc(28px + env(safe-area-inset-bottom));text-align:center
   var CHAVE = 'hera-rep-sessao';
   var sessao = ''; try { sessao = localStorage.getItem(CHAVE) || ''; } catch(e) {}
   var tokenLink = '';
+  var VER = window.HERA_VER_COMO || null; // a Hera olhando pelo painel (só leitura, sem sessão)
   var $ = function(id){ return document.getElementById(id); };
   var reais = function(c){ return 'R$ ' + ((c||0)/100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.'); };
   var dataBr = function(iso){ var t = Date.parse(iso||''); if(!isFinite(t)) return ''; var d = new Date(t - 3*3600e3); return ('0'+d.getUTCDate()).slice(-2)+'/'+('0'+(d.getUTCMonth()+1)).slice(-2)+'/'+d.getUTCFullYear(); };
@@ -222,7 +236,7 @@ footer{padding:20px 0 calc(28px + env(safe-area-inset-bottom));text-align:center
   function api(caminho, corpo, metodo){
     var op = { method: metodo || (corpo ? 'POST' : 'GET'), headers: {} };
     if (corpo) { op.headers['Content-Type'] = 'application/json'; op.body = JSON.stringify(corpo); }
-    if (sessao) op.headers.Authorization = 'Bearer ' + sessao;
+    if (sessao && !VER) op.headers.Authorization = 'Bearer ' + sessao;
     return fetch(API + caminho, op).then(function(r){
       return r.json().catch(function(){ return {}; }).then(function(j){ j._status = r.status; return j; });
     });
@@ -230,7 +244,7 @@ footer{padding:20px 0 calc(28px + env(safe-area-inset-bottom));text-align:center
   function guarda(s){ sessao = s || ''; try { if (s) localStorage.setItem(CHAVE, s); else localStorage.removeItem(CHAVE); } catch(e) {} }
   function mostra(tela){
     ['carregando','login','esqueci','senha','cadastro','painel'].forEach(function(t){ $('tela-'+t).hidden = t !== tela; });
-    $('sair').hidden = tela !== 'painel' && tela !== 'cadastro';
+    $('sair').hidden = !!VER || tela !== 'painel' && tela !== 'cadastro';
     window.scrollTo(0, 0);
     var f = document.querySelector('#tela-'+tela+' input'); if (f && tela !== 'painel') setTimeout(function(){ f.focus(); }, 50);
   }
@@ -309,8 +323,10 @@ footer{padding:20px 0 calc(28px + env(safe-area-inset-bottom));text-align:center
   }
 
   function carregaPainel(mes){
-    if (!sessao) return mostra('login');
-    api('/api/rep/painel' + (mes ? '?mes=' + encodeURIComponent(mes) : '')).then(function(d){
+    if (!sessao && !VER) return mostra('login');
+    var q = mes ? 'mes=' + encodeURIComponent(mes) : '';
+    api(VER ? '/api/admin/ver-representante?id=' + VER.id + '&' + q : '/api/rep/painel?' + q).then(function(d){
+      if (VER && d.erro) { $('tela-carregando').textContent = d.erro; return mostra('carregando'); }
       if (d._status === 401) { guarda(''); return mostra('login'); }
       if (d._status === 403 && d.erro === 'cadastro') return mostraCadastro(d);
       if (d.erro) { mostra('login'); return msg($('form-login'), d.erro, 'erro'); }
@@ -342,6 +358,16 @@ footer{padding:20px 0 calc(28px + env(safe-area-inset-bottom));text-align:center
       b.addEventListener('click', function(){ copiar(tipo === 'link' ? x.link : x.codigo, b, b.textContent); });
     });
 
+    var midias = d.midias || [];
+    $('secao-midias').hidden = !midias.length;
+    $('midias').innerHTML = midias.map(function(m){
+      var video = m.tipo.indexOf('video/') === 0, foto = m.tipo.indexOf('image/') === 0, mb = m.tamanho / 1048576;
+      return '<article class="midia"><a class="capa" href="'+esc(m.url)+'" target="_blank" rel="noopener" aria-label="Abrir '+esc(m.titulo)+'">'+(video || foto ? (m.capa ? '' : video ? '' : 'Foto') : 'PDF') +
+        (m.capa ? '<img src="'+esc(m.capa)+'" alt="" loading="lazy">' : '') + (video ? '<span class="toca"></span>' : '') + '</a>' +
+        '<div class="info"><b>'+esc(m.titulo)+'<small>'+(video ? 'Vídeo' : foto ? 'Foto' : 'PDF')+' · '+(mb >= 1 ? mb.toFixed(1).replace('.', ',')+' MB' : Math.max(1, Math.round(m.tamanho/1024))+' KB')+'</small></b>' +
+        '<a class="copiar cheio" href="'+esc(m.baixar)+'">Baixar</a></div></article>';
+    }).join('');
+
     $('titulo-vendas').textContent = 'Vendas de ' + nomeMes(d.mes);
     $('vendas').innerHTML = d.vendas.length ? d.vendas.map(function(v){
       var classe = String(v.entrega).split(' ')[0];
@@ -355,6 +381,13 @@ footer{padding:20px 0 calc(28px + env(safe-area-inset-bottom));text-align:center
   }
 
   // início: link do e-mail (#senha/<token>) ou sessão guardada
+  if (VER) {
+    var av = document.createElement('div'); av.className = 'vendo';
+    av.textContent = 'Você está vendo a tela de ' + VER.nome + ', como ela aparece para o representante. ';
+    var vo = document.createElement('a'); vo.href = '/admin/representantes'; vo.textContent = 'Voltar ao painel'; av.appendChild(vo);
+    document.body.insertBefore(av, document.body.firstChild);
+    return carregaPainel();
+  }
   var m = location.hash.match(/^#senha\/([0-9a-f]{64})$/);
   if (m) {
     tokenLink = m[1];

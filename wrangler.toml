@@ -19,6 +19,11 @@ database_name = "hera-loja"
 database_id = "5ca699eb-06ec-417d-9a76-c464707e0cfa"
 migrations_dir = "worker/migrations"
 
+# Fotos e vídeos para os representantes (bucket privado; criado com: npx wrangler r2 bucket create hera-midias)
+[[r2_buckets]]
+binding = "MIDIAS"
+bucket_name = "hera-midias"
+
 # A cada 30 minutos: manda o arquivo hera-site-dados.json para o Drive (o Painel da Hera lê de lá)
 [triggers]
 crons = ["* * * * *", "*/30 * * * *"]  # 1 em 1 min: só confere o "Ativar no site agora" do Painel; 30 em 30: rodada completa

@@ -45,7 +45,8 @@
  * Os cupons ficam na tabela "cupons" do banco D1 (não no código, porque o repositório é público).
  */
 
-import { rotaRep, salvarRepresentante, adminRepresentantesHtml, paginaAdminRepresentantes, ADMIN_REP_CSS, molduraAdmin, representantesParaPainel, comissaoDaVenda, aplicarRepresentantesDoPainel } from './representantes.js';
+import { servirMidia, rotaAdminMidia, paginaAdminMidias } from './midias.js';
+import { paginaVerComo, dadosVerComo, rotaRep, salvarRepresentante, adminRepresentantesHtml, paginaAdminRepresentantes, ADMIN_REP_CSS, molduraAdmin, representantesParaPainel, comissaoDaVenda, aplicarRepresentantesDoPainel } from './representantes.js';
 import { blingConfigurado, linkConectar, retornoBling, enviarPedidoBling, rodadaBling, notasParaPainel, statusBling, nomeSituacaoNfe, testarBling } from './bling.js';
 
 const MP_API = 'https://api.mercadopago.com';
@@ -76,6 +77,15 @@ export default {
       if (!senhaAdminOk(request, env)) return pedeSenha();
       return await paginaAdminRepresentantes(request, env, helpersRep());
     }
+    if (url.pathname === '/admin/representantes/ver') {
+      if (!senhaAdminOk(request, env)) return pedeSenha();
+      return await paginaVerComo(request, env, helpersRep());
+    }
+    if (url.pathname === '/admin/midias' || url.pathname === '/admin/midias/') {
+      if (!env.RELATORIO_SENHA) return new Response('Defina o segredo RELATORIO_SENHA no Cloudflare.', { status: 503 });
+      if (!senhaAdminOk(request, env)) return pedeSenha();
+      return await paginaAdminMidias(request, env, helpersRep());
+    }
     if (!url.pathname.startsWith('/api/')) {
       // ambiente de teste: o próprio Worker serve as páginas do site
       if (env.ASSETS && request.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html' || /^\/p\/[^/]+\/?$/.test(url.pathname))) {
@@ -93,6 +103,12 @@ export default {
     try {
       // Área do Representante (/api/rep/...): login próprio, separado da conta de cliente
       if (url.pathname.startsWith('/api/rep/')) return await rotaRep(request, env, url, cors, helpersRep());
+      // mídias dos representantes: arquivo por endereço assinado e envio pelo /admin/midias
+      if (request.method === 'GET' && url.pathname.startsWith('/api/midia/')) return await servirMidia(request, env, url);
+      if (request.method === 'POST' && url.pathname.startsWith('/api/admin/midia/')) {
+        if (!senhaAdminOk(request, env)) return pedeSenha();
+        return await rotaAdminMidia(request, env, url, helpersRep());
+      }
       switch (`${request.method} ${url.pathname}`) {
         case 'POST /api/cotacao':
           if (!cors) return json({ erro: 'Origem não permitida.' }, 403);
@@ -209,6 +225,9 @@ export default {
           return await salvarAdmin(request, env);
         case 'POST /api/admin/excluir':
           return await excluirAdmin(request, env);
+        case 'GET /api/admin/ver-representante':
+          if (!senhaAdminOk(request, env)) return pedeSenha();
+          return await dadosVerComo(request, env, url, helpersRep());
         case 'POST /api/admin/representante':
           if (!senhaAdminOk(request, env)) return pedeSenha();
           return await salvarRepresentante(request, env, helpersRep());
