@@ -288,5 +288,26 @@ Ainda **não** faça isto. É o roteiro para quando os testes estiverem ok:
 
 1. Criar as colunas novas no banco da loja: `npx wrangler d1 migrations apply hera-loja --remote` (aplica a `0023_compra_visitante.sql`).
 2. Publicar o servidor: `npx wrangler deploy`.
-3. Levar o `index.html` para a `main` (o GitHub Pages publica o site e a Action refaz o `/arquetipos` sozinha).
+3. Levar o `index.html` para a `main` (o GitHub Pages publica o site e a Action refaz as landing pages sozinha).
 4. Teste final: uma compra real de valor baixo **sem estar logada** (janela anônima), paga com Pix. Conferir o pedido no Mercado Pago, no Bling e o e-mail de confirmação.
+
+---
+
+## 8. Landing pages de campanha (/arquetipos, /coffrets, etc.)
+
+Essas páginas (como `heraevodiaperfumes.com.br/arquetipos`) são a mesma loja de sempre, só com **título, descrição e imagem diferentes** na hora de compartilhar no WhatsApp/Instagram/Facebook. Os produtos, preços e textos da página continuam sendo os do site normal.
+
+### Criar uma landing page nova
+
+Não precisa programar nada:
+
+1. Copie `landing/_modelo.json` para `landing/<nome-da-pagina>.json`. O nome do arquivo vira o endereço — `landing/exemplo.json` abre em `heraevodiaperfumes.com.br/exemplo`.
+2. Preencha os 4 campos (estão explicados dentro do próprio arquivo, em português): título, descrição, o nome do arquivo de imagem (que já precisa existir em `assets/compartilhar/`) e o texto alternativo da imagem.
+3. Suba o arquivo novo para a `main` (ou peça pro Claude Code subir).
+4. Pronto. Uma Action do GitHub (`.github/workflows/landings.yml`) gera a página sozinha, em poucos minutos.
+
+### Onde ver se funcionou
+
+Na aba **Actions** do repositório no GitHub (github.com/biaestrade/hera-perfumes-site/actions), procure por "Landing pages e 404". Se tiver um ✓ verde, a página foi publicada. Se tiver um ✗ vermelho, clique para ver o erro — o mais comum é esquecer de preencher um dos 4 campos do arquivo `landing/<nome>.json`. Nesse caso **nada é publicado pela metade**: a Action para antes de mexer no site, e você só precisa corrigir o arquivo e subir de novo.
+
+Se o `index.html` mudar (um novo preço, uma seção nova, etc.), todas as landing pages e o `404.html` são regerados sozinhos também, sem precisar fazer nada.

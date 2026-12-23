@@ -1,0 +1,31 @@
+name: Landing pages e 404
+on:
+  push:
+    branches: [main]
+    paths:
+      - index.html
+      - produtos.json
+      - landing/**
+      - ferramentas/gerar-landings.py
+      - ferramentas/gerar-404.py
+permissions:
+  contents: write
+jobs:
+  gerar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 ferramentas/gerar-landings.py
+      - run: python3 ferramentas/gerar-404.py
+      - run: |
+          for arquivo in landing/*.json; do
+            nome=$(basename "$arquivo" .json)
+            case "$nome" in _*) continue;; esac
+            git add "$nome/index.html"
+          done
+          git add 404.html
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "hera-bot"
+          git config user.email "hera-bot@users.noreply.github.com"
+          git commit -m "Atualiza landing pages e 404.html (automático)"
+          git push
