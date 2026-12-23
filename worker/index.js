@@ -1642,9 +1642,9 @@ async function sairDaNewsletter(url, env) {
 const BV_MODELO = '#2';
 const BV_FALTA = `ativo = 1 AND (boas_vindas_em IS NULL OR boas_vindas_em NOT LIKE '%${BV_MODELO}')`;
 
-// Cupom de boas-vindas: o cupom ativo que começa com BEMVINDO (cadastrado no Painel) ou o do segredo CUPOM_BOAS_VINDAS.
+// Cupom de boas-vindas: o cupom ativo que começa com START (START…HERA, cadastrado no Painel) ou o do segredo CUPOM_BOAS_VINDAS.
 async function cupomBoasVindas(env) {
-  const l = await env.DB.prepare("SELECT codigo FROM cupons WHERE codigo LIKE 'BEMVINDO%' AND ativo = 1 ORDER BY codigo").all().catch(() => null);
+  const l = await env.DB.prepare("SELECT codigo FROM cupons WHERE codigo LIKE 'START%HERA' AND ativo = 1 ORDER BY codigo").all().catch(() => null);
   for (const cod of [...((l && l.results) || []).map(c => c.codigo), normalizaCupom(env.CUPOM_BOAS_VINDAS || '')]) {
     const c = cod ? await buscaCupom(env, cod) : null; // confere se está ativo e na validade
     if (!c) continue;
