@@ -582,6 +582,27 @@ async function cupomJaUsado(env, codigo, identidade) {
   return false;
 }
 
+// Cupom de uso único NO TOTAL: já tem algum pedido PAGO com esse código (de qualquer pessoa)?
+async function cupomTotalJaUsado(env, codigo) {
+  const r = await env.DB.prepare(
+    `SELECT 1 FROM pedidos WHERE cupom = ?1 AND status LIKE 'aprovado%' AND excluido_em IS NULL LIMIT 1`
+  ).bind(codigo).first();
+  return !!r;
+}
+
+// Reserva o cupom de uso único no total para este pedido, para duas pessoas não pagarem ao mesmo tempo
+// com o mesmo código. Uma reserva de outro pedido só é substituída depois de expirar (pedido abandonado).
+const RESERVA_CUPOM_HORAS = 24; // mesma janela usada para o Pix quando o Mercado Pago não informa o vencimento
+async function reservaCupomTotal(env, codigo, pedidoId) {
+  const agora = new Date().toISOString();
+  const corte = new Date(Date.now() - RESERVA_CUPOM_HORAS * 3600e3).toISOString();
+  const r = await env.DB.prepare(
+    `UPDATE cupons SET reservado_pedido = ?2, reservado_em = ?3
+     WHERE codigo = ?1 AND (reservado_pedido IS NULL OR reservado_pedido = ?2 OR reservado_em < ?4)`
+  ).bind(codigo, pedidoId, agora, corte).run();
+  return r.meta.changes > 0;
+}
+
 /* ----------------------------------------------------------------- cálculo */
 
 function lerItens(corpo) {
@@ -606,8 +627,11 @@ async function calcular(env, corpo, cepEntrega, identidade) {
   let cupom = await buscaCupom(env, codigo);
   // cupom de uso único: se já der para identificar a cliente (sessão ou dados do checkout) e ela já tiver
   // um pedido pago com esse código, o cupom não vale mais (continua sendo pedido de verdade, sem travar à toa)
-  let cupomBloqueado = false;
-  if (cupom && cupom.uso_unico && identidade && await cupomJaUsado(env, cupom.codigo, identidade)) {
+  let cupomBloqueado = false, cupomBloqueadoTotal = false;
+  if (cupom && cupom.uso_unico_total && await cupomTotalJaUsado(env, cupom.codigo)) {
+    cupomBloqueado = true; cupomBloqueadoTotal = true;
+    cupom = null;
+  } else if (cupom && cupom.uso_unico && identidade && await cupomJaUsado(env, cupom.codigo, identidade)) {
     cupomBloqueado = true;
     cupom = null;
   }
@@ -707,7 +731,8 @@ async function calcular(env, corpo, cepEntrega, identidade) {
   const descontoCodigo = subtotal - totalCartaoProdutos;
 
   let mensagemCupom = '';
-  if (cupomBloqueado) mensagemCupom = 'Este cupom é de uso único e já foi utilizado na sua conta.';
+  if (cupomBloqueadoTotal) mensagemCupom = 'Este cupom já foi utilizado.';
+  else if (cupomBloqueado) mensagemCupom = 'Este cupom é de uso único e já foi utilizado na sua conta.';
   else if (codigo && !cupom) mensagemCupom = 'Código não encontrado ou inativo.';
   else if (cupom && r.combinar === 'maior' && pctCupom < pctBase) mensagemCupom = `Código aplicado. O desconto do site (${pctBase}%) é maior e foi mantido.`;
   else if (cupom && fixoCupom > 0) mensagemCupom = fixoAplicado > 0 ? `Código aplicado: ${reaisTxt(fixoAplicado)} de desconto.` : 'Código aplicado, mas o valor do carrinho é baixo demais para o desconto.';
@@ -720,7 +745,7 @@ async function calcular(env, corpo, cepEntrega, identidade) {
     total: totalProdutos + frete,
     metodo, pixPct, descontoPix, descontoCodigo,
     totalPix: totalPixProdutos + frete, totalCartao: totalCartaoProdutos + frete,
-    pct, nomeDesconto, mensagemCupom, codigo, cupom, cupomBloqueado,
+    pct, nomeDesconto, mensagemCupom, codigo, cupom, cupomBloqueado, cupomBloqueadoTotal,
     comissaoPct,
     // comissão calculada sobre o valor dos produtos já com desconto (sem frete)
     comissaoCentavos: Math.round(totalProdutos * comissaoPct / 100),
@@ -786,7 +811,9 @@ async function criarPagamento(request, env, corpo, emailCliente, perfil, visitan
   if (c.freteAtivo && !c.freteEscolhido) throw new ErroCliente(visitante
     ? 'Não conseguimos calcular o frete para esse CEP. Confira o CEP ou fale com a Hera pelo WhatsApp.'
     : 'Não conseguimos calcular o frete para o CEP da sua conta. Confira o CEP em Minha conta ou fale com a Hera pelo WhatsApp.');
-  if (corpo.cupom && !c.cupom) throw new ErroCliente(c.cupomBloqueado
+  if (corpo.cupom && !c.cupom) throw new ErroCliente(c.cupomBloqueadoTotal
+    ? 'Este cupom já foi utilizado.'
+    : c.cupomBloqueado
     ? 'Este cupom é de uso único e já foi utilizado na sua conta.'
     : 'Esse código promocional não é válido. Corrija ou apague o código.');
   // O valor cobrado é sempre o calculado aqui (preços do Painel; reserva: produtos.json), nunca o do navegador.
@@ -806,6 +833,11 @@ async function criarPagamento(request, env, corpo, emailCliente, perfil, visitan
   const pedidoId = 'HERA-' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + crypto.randomUUID().slice(0, 8).toUpperCase();
   const agora = new Date().toISOString();
   const modo = env.MODO || 'teste';
+
+  // cupom de uso único no total: reserva pra esse pedido, pra duas pessoas não pagarem ao mesmo tempo
+  // com o mesmo código (a reserva é liberada se o pagamento for recusado, ou sozinha depois de um tempo)
+  if (c.cupom && c.cupom.uso_unico_total && !(await reservaCupomTotal(env, c.cupom.codigo, pedidoId)))
+    throw new ErroCliente('Este cupom já foi utilizado.');
 
   await env.DB.prepare(
     `INSERT INTO pedidos (id, criado_em, modo, itens, subtotal_centavos, desconto_centavos, frete_centavos, total_centavos,
@@ -1011,6 +1043,11 @@ async function webhook(request, env, url, ctx) {
   // se o pedido ainda não tem e-mail (cliente não estava conectada), usa o e-mail informado no Mercado Pago
   const emailPagador = emailValido(pg.payer && pg.payer.email);
   if (emailPagador) await env.DB.prepare('UPDATE pedidos SET email_cliente = COALESCE(email_cliente, ?2) WHERE id = ?1').bind(pedidoId, emailPagador).run();
+
+  // cupom de uso único no total: libera a reserva quando o pagamento é recusado (outra pessoa pode tentar);
+  // quando é aprovado, também libera (o controle passa a ser só o pedido pago, não precisa mais da reserva)
+  if ((status === 'recusado' || status.startsWith('aprovado')) && atualizou.meta && atualizou.meta.changes > 0)
+    await env.DB.prepare('UPDATE cupons SET reservado_pedido = NULL, reservado_em = NULL WHERE reservado_pedido = ?1').bind(pedidoId).run().catch(() => {});
 
   // Pix gerado e ainda não pago: guarda o vencimento e manda a lista "pix_aguardando" para o Painel logo
   if (status === 'pendente' && atualizou.meta && atualizou.meta.changes > 0) {
@@ -1568,12 +1605,58 @@ async function lerCarrinho(request, env) {
 
 /* ---------------- Dados para o Painel da Hera (arquivo no Drive) ---------------- */
 /* ---------------- Lembrete de carrinho abandonado (24 horas depois) ---------------- */
-// Roda junto com o relógio de 30 em 30 minutos. Um e-mail só por carrinho: se a cliente mexer no carrinho de novo,
-// conta outra vez do zero. Carrinhos com mais de 3 dias não recebem (evita lembrar coisa velha).
-async function lembrarCarrinhos(env) {
+const reaisTexto = c => 'R$ ' + ((c || 0) / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+
+// O cupom do lembrete vem do Painel (hera-cupons.json, campo carrinho_abandonado), nunca do código.
+// É o primeiro cupom ativo e dentro da validade marcado assim; sem nenhum, o e-mail sai sem cupom.
+async function cupomCarrinhoAbandonado(env) {
+  const hoje = new Date().toISOString().slice(0, 10);
+  return await env.DB.prepare(
+    `SELECT codigo, desconto_pct, desconto_centavos FROM cupons
+     WHERE ativo = 1 AND carrinho_abandonado = 1 AND (valido_ate IS NULL OR valido_ate = '' OR valido_ate >= ?1)
+     ORDER BY rowid LIMIT 1`
+  ).bind(hoje).first();
+}
+
+// Monta o texto e o link do botão do lembrete de carrinho, com ou sem cupom (mesmo molde para
+// carrinho salvo e para checkout abandonado).
+function textoLembreteCarrinho(nome, lista, total, pixPct, cupomGuardado, cupomOferta, site) {
+  const primeiro = String(nome || '').trim().split(/\s+/)[0];
+  let abertura, assunto, link = `${site}/#carrinho`;
+  if (cupomOferta) {
+    const valorTxt = cupomOferta.desconto_centavos > 0 ? reaisTexto(cupomOferta.desconto_centavos) + ' de desconto' : `${cupomOferta.desconto_pct}% de desconto`;
+    const caixa = `<div style="margin:16px 0;padding:14px 20px;background:#3B0B18;color:#F5EBCA;text-align:center;border-radius:8px;font-size:20px;font-weight:bold;letter-spacing:1px">${escHtml(cupomOferta.codigo)}</div>`;
+    abertura = `${primeiro ? 'Olá, ' + escHtml(primeiro) + '! V' : 'V'}i que você se interessou por um produto no nosso site. Para ajudar você a concluir a sua experiência, ` +
+      `estamos com um cupom novo de ${valorTxt} para você:${caixa}`;
+    assunto = 'Um presente para você concluir a sua escolha';
+    link = `${site}/?cupom=${encodeURIComponent(cupomOferta.codigo)}#carrinho`;
+  } else {
+    abertura = `${primeiro ? escHtml(primeiro) + ', s' : 'S'}eus perfumes ainda estão esperando por você no carrinho da Hera:`;
+    assunto = 'Seus perfumes ficaram no carrinho';
+  }
+  const texto = `${abertura}<br><br>${lista}<br><br>Total: <b>${reaisTexto(total)}</b>${pixPct ? ` · no Pix, ${pixPct}% off nos perfumes` : ''}` +
+    `${!cupomOferta && cupomGuardado ? `<br>Seu código ${escHtml(cupomGuardado)} continua guardado.` : ''}<br><br>` +
+    (cupomOferta
+      ? 'Se tiver alguma dúvida ou quiser fazer uma consulta olfativa, é só responder este e-mail ou chamar a Hera no WhatsApp (11) 91318-4495.'
+      : 'Ficou com alguma dúvida? Responda este e-mail ou chame a Hera no WhatsApp (11) 91318-4495.');
+  return { texto, assunto, link };
+}
+
+// Roda junto com o relógio de 30 em 30 minutos. Um e-mail só por carrinho (ou por pedido, no caso do
+// checkout abandonado): se a cliente mexer no carrinho de novo, conta outra vez do zero. Carrinhos/pedidos
+// com mais de 3 dias não recebem (evita lembrar coisa velha). Nunca para pedido de teste nem para a Hera.
+export async function lembrarCarrinhos(env) {
   if (!env.DB || !env.RESEND_API_KEY) return;
   const horas = Math.max(1, Number(env.LEMBRETE_CARRINHO_HORAS || 24));
   const agora = Date.now(), iso = d => new Date(d).toISOString();
+  const internos = listaAvisoVenda(env);
+  const site = (env.SITE_URL || env.LOJA_URL || '').replace(/\/+$/, '');
+  const loja = (env.LOJA_URL || env.SITE_URL || '').replace(/\/+$/, '');
+  if (!site) return;
+  const pixPct = regras(env).pixDescontoPct;
+  const cupomOferta = await cupomCarrinhoAbandonado(env).catch(() => null);
+
+  // 1) carrinhos salvos (cliente logada)
   const car = (await env.DB.prepare(
     `SELECT c.email, c.itens, c.cupom, c.atualizado_em, cl.nome FROM carrinhos c LEFT JOIN clientes cl ON cl.email = c.email
      WHERE c.atualizado_em < ?1 AND c.atualizado_em >= ?2
@@ -1583,30 +1666,54 @@ async function lembrarCarrinhos(env) {
        AND NOT EXISTS (SELECT 1 FROM pedidos p2 WHERE p2.email_cliente = c.email AND p2.aviso_pagamento_em >= c.atualizado_em)
      ORDER BY c.atualizado_em LIMIT 20`
   ).bind(iso(agora - horas * 3600e3), iso(agora - (horas + 48) * 3600e3)).all()).results || [];
-  if (!car.length) return;
-  const produtos = await produtosOficiais(env);
-  const pixPct = regras(env).pixDescontoPct;
-  const reais = c => 'R$ ' + ((c || 0) / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  const site = (env.SITE_URL || env.LOJA_URL || '').replace(/\/+$/, '');
-  const loja = (env.LOJA_URL || env.SITE_URL || '').replace(/\/+$/, '');
-  if (!site) return;
-  for (const c of car) {
-    let itens = []; try { itens = JSON.parse(c.itens) || []; } catch (e) {}
-    const linhas = itens.map(i => ({ p: produtos.get(i.id), q: i.quantidade || 1 })).filter(x => x.p && x.p.ativo && !x.p.esgotado);
-    if (!linhas.length) continue;
-    const total = linhas.reduce((t, x) => t + x.p.precoCentavos * x.q, 0);
-    const lista = linhas.map(x => `${x.q > 1 ? x.q + 'x ' : ''}${escHtml(x.p.titulo)} · ${reais(x.p.precoCentavos)}`).join('<br>');
+  if (car.length) {
+    const produtos = await produtosOficiais(env);
+    for (const c of car) {
+      if (internos.includes(String(c.email || '').toLowerCase())) continue;
+      let itens = []; try { itens = JSON.parse(c.itens) || []; } catch (e) {}
+      const linhas = itens.map(i => ({ p: produtos.get(i.id), q: i.quantidade || 1 })).filter(x => x.p && x.p.ativo && !x.p.esgotado);
+      if (!linhas.length) continue;
+      const total = linhas.reduce((t, x) => t + x.p.precoCentavos * x.q, 0);
+      const lista = linhas.map(x => `${x.q > 1 ? x.q + 'x ' : ''}${escHtml(x.p.titulo)} · ${reaisTexto(x.p.precoCentavos)}`).join('<br>');
+      const token = tokenNovo();
+      const { texto, assunto, link } = textoLembreteCarrinho(c.nome, lista, total, pixPct, c.cupom, cupomOferta, site);
+      const corpo = texto + `<br><br><span style="font-size:12px;color:#8a7a7f">Não quer mais receber este lembrete? <a href="${loja}/api/lembrete/sair?t=${token}" style="color:#8a7a7f">Clique aqui</a>.</span>`;
+      let enviado = false;
+      try { enviado = await mandarEmail(env, c.email, assunto, moldeEmail('Seu carrinho está guardado', corpo, 'Voltar ao meu carrinho', link, true)); } catch (e) { console.error('lembrete', c.email, e && e.message); }
+      if (enviado) {
+        await env.DB.prepare('INSERT OR IGNORE INTO lembretes (email, carrinho_em, enviado_em, token_hash, cupom_enviado) VALUES (?1, ?2, ?3, ?4, ?5)')
+          .bind(c.email, c.atualizado_em, new Date().toISOString(), await hashDe(token), cupomOferta ? cupomOferta.codigo : null).run();
+      }
+    }
+  }
+
+  // 2) checkout iniciado (pedido "criado", sem pagamento) sem carrinho salvo (cadastro rápido / sem conta)
+  const ped = (await env.DB.prepare(
+    `SELECT id, email_cliente AS email, itens, cupom, criado_em, entrega, modo FROM pedidos p
+     WHERE status = 'criado' AND excluido_em IS NULL AND email_cliente IS NOT NULL
+       AND criado_em < ?1 AND criado_em >= ?2
+       AND NOT EXISTS (SELECT 1 FROM carrinhos ca WHERE ca.email = p.email_cliente)
+       AND NOT EXISTS (SELECT 1 FROM pedidos q WHERE q.email_cliente = p.email_cliente AND q.status LIKE 'aprovado%' AND q.criado_em >= p.criado_em)
+       AND NOT EXISTS (SELECT 1 FROM lembretes_checkout lc WHERE lc.pedido = p.id)
+       AND NOT EXISTS (SELECT 1 FROM sem_lembrete s WHERE s.email = p.email_cliente)
+       AND aviso_pagamento_em IS NULL
+     ORDER BY criado_em LIMIT 20`
+  ).bind(iso(agora - horas * 3600e3), iso(agora - (horas + 48) * 3600e3)).all()).results || [];
+  for (const p of ped) {
+    if (ehTeste(p) || internos.includes(String(p.email || '').toLowerCase())) continue;
+    let itens = []; try { itens = JSON.parse(p.itens) || []; } catch (e) {}
+    if (!itens.length) continue;
+    const total = itens.reduce((t, i) => t + (i.unitario_centavos || 0) * (i.quantidade || 1), 0);
+    const lista = itens.map(i => `${i.quantidade > 1 ? i.quantidade + 'x ' : ''}${escHtml(i.titulo)} · ${reaisTexto(i.unitario_centavos)}`).join('<br>');
+    let nome = ''; try { nome = (JSON.parse(p.entrega || '{}') || {}).nome || ''; } catch (e) {}
     const token = tokenNovo();
-    const primeiro = String(c.nome || '').trim().split(/\s+/)[0];
-    const texto = `${primeiro ? escHtml(primeiro) + ', s' : 'S'}eus perfumes ainda estão esperando por você no carrinho da Hera:<br><br>${lista}<br><br>` +
-      `Total: <b>${reais(total)}</b>${pixPct ? ` · no Pix, ${pixPct}% off nos perfumes` : ''}${c.cupom ? `<br>Seu código ${escHtml(c.cupom)} continua guardado.` : ''}<br><br>` +
-      `Ficou com alguma dúvida? Responda este e-mail ou chame a Hera no WhatsApp (11) 91318-4495.` +
-      `<br><br><span style="font-size:12px;color:#8a7a7f">Não quer mais receber este lembrete? <a href="${loja}/api/lembrete/sair?t=${token}" style="color:#8a7a7f">Clique aqui</a>.</span>`;
+    const { texto, assunto, link } = textoLembreteCarrinho(nome, lista, total, pixPct, p.cupom, cupomOferta, site);
+    const corpo = texto + `<br><br><span style="font-size:12px;color:#8a7a7f">Não quer mais receber este lembrete? <a href="${loja}/api/lembrete/sair?t=${token}" style="color:#8a7a7f">Clique aqui</a>.</span>`;
     let enviado = false;
-    try { enviado = await mandarEmail(env, c.email, 'Seus perfumes ficaram no carrinho', moldeEmail('Seu carrinho está guardado', texto, 'Voltar ao meu carrinho', `${site}/#carrinho`, true)); } catch (e) { console.error('lembrete', c.email, e && e.message); }
+    try { enviado = await mandarEmail(env, p.email, assunto, moldeEmail('Seu carrinho está guardado', corpo, 'Voltar ao meu carrinho', link, true)); } catch (e) { console.error('lembrete checkout', p.email, e && e.message); }
     if (enviado) {
-      await env.DB.prepare('INSERT OR IGNORE INTO lembretes (email, carrinho_em, enviado_em, token_hash) VALUES (?1, ?2, ?3, ?4)')
-        .bind(c.email, c.atualizado_em, new Date().toISOString(), await hashDe(token)).run();
+      await env.DB.prepare('INSERT OR IGNORE INTO lembretes_checkout (pedido, email, enviado_em, token_hash, cupom_enviado) VALUES (?1, ?2, ?3, ?4, ?5)')
+        .bind(p.id, p.email, new Date().toISOString(), await hashDe(token), cupomOferta ? cupomOferta.codigo : null).run();
     }
   }
 }
@@ -1879,6 +1986,14 @@ async function enviarDadosPainel(env) {
       ultima_venda: r.ultima_venda || '' })),
     // quantas vezes cada cupom já foi usado em pedidos pagos (o Painel usa isso para mostrar os de uso único)
     usos_cupom: Object.fromEntries(porCodigo.filter(r => r.codigo).map(r => [r.codigo, r.pedidos])),
+    // lembretes de carrinho/checkout abandonado enviados nos últimos 30 dias
+    lembretes_carrinho: await (async () => {
+      const desde = iso(agora - 30 * 86400e3);
+      const a = (await env.DB.prepare('SELECT email, enviado_em, cupom_enviado FROM lembretes WHERE enviado_em >= ?1').bind(desde).all().catch(() => ({ results: [] }))).results || [];
+      const b = (await env.DB.prepare('SELECT email, enviado_em, cupom_enviado FROM lembretes_checkout WHERE enviado_em >= ?1').bind(desde).all().catch(() => ({ results: [] }))).results || [];
+      return [...a, ...b].sort((x, y) => (x.enviado_em < y.enviado_em ? 1 : -1))
+        .map(r => ({ email: r.email, enviado_em: r.enviado_em, cupom: r.cupom_enviado || '' }));
+    })(),
     cadastros: cad.map(c => ({ email: c.email, nome: c.nome || '', telefone: c.telefone || '', cidade: c.cidade ? `${c.cidade}/${c.uf || ''}` : '', criado_em: c.criado_em, ultimo_acesso: c.ultimo_acesso || '', promocoes: !!c.aceite_promocoes })),
     carrinhos: car.map(c => {
       let itens = []; try { itens = JSON.parse(c.itens); } catch (e) {}
@@ -2099,7 +2214,8 @@ async function verificarConexoes(env) {
 }
 
 // Cupons que vêm do Painel (hera-cupons.json): grava/atualiza na tabela cupons.
-// Formato de cada um: {codigo, tipo:"valor"|"pct", valor, validoAte, representante, comissao, condicoes, ativo, uso_unico}
+// Formato de cada um: {codigo, tipo:"valor"|"pct", valor, validoAte, representante, comissao, condicoes, ativo,
+//   uso_unico, uso_unico_total, carrinho_abandonado}
 // Nunca mexe em nada se a lista vier vazia ou se nenhum cupom for válido.
 // Cupom que veio do Painel e sumiu do arquivo: ativo = 0 (não apaga). Cupons criados no site ficam como estão.
 async function aplicarCuponsDoPainel(env, lista) {
@@ -2123,15 +2239,17 @@ async function aplicarCuponsDoPainel(env, lista) {
       condicoes: c.condicoes ? String(c.condicoes).trim().slice(0, 300) : null,
       ativo: c.ativo === false || c.ativo === 0 || c.ativo === 'nao' ? 0 : 1,
       uso_unico: c.uso_unico === true || c.uso_unico === 1 || c.uso_unico === 'sim' ? 1 : 0,
+      uso_unico_total: c.uso_unico_total === true || c.uso_unico_total === 1 || c.uso_unico_total === 'sim' ? 1 : 0,
+      carrinho_abandonado: c.carrinho_abandonado === true || c.carrinho_abandonado === 1 || c.carrinho_abandonado === 'sim' ? 1 : 0,
     });
   }
   if (!validos.length) return `cupons do Painel: ${Array.isArray(lista) ? lista.length : 0} no arquivo, nenhum válido (nada mudou)`;
   const stmts = validos.map(v => env.DB.prepare(
-    `INSERT INTO cupons (codigo, representante, desconto_pct, comissao_pct, ativo, desconto_centavos, condicoes, valido_ate, origem, uso_unico)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'painel', ?9)
+    `INSERT INTO cupons (codigo, representante, desconto_pct, comissao_pct, ativo, desconto_centavos, condicoes, valido_ate, origem, uso_unico, uso_unico_total, carrinho_abandonado)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'painel', ?9, ?10, ?11)
      ON CONFLICT(codigo) DO UPDATE SET representante = ?2, desconto_pct = ?3, comissao_pct = ?4, ativo = ?5,
-       desconto_centavos = ?6, condicoes = ?7, valido_ate = ?8, origem = 'painel', uso_unico = ?9`
-  ).bind(v.codigo, v.representante, v.desconto_pct, v.comissao_pct, v.ativo, v.desconto_centavos, v.condicoes, v.valido_ate, v.uso_unico));
+       desconto_centavos = ?6, condicoes = ?7, valido_ate = ?8, origem = 'painel', uso_unico = ?9, uso_unico_total = ?10, carrinho_abandonado = ?11`
+  ).bind(v.codigo, v.representante, v.desconto_pct, v.comissao_pct, v.ativo, v.desconto_centavos, v.condicoes, v.valido_ate, v.uso_unico, v.uso_unico_total, v.carrinho_abandonado));
   const codigos = validos.map(v => v.codigo);
   stmts.push(env.DB.prepare(
     `UPDATE cupons SET ativo = 0 WHERE origem = 'painel' AND ativo = 1 AND codigo NOT IN (${codigos.map((_, i) => '?' + (i + 1)).join(',')})`
