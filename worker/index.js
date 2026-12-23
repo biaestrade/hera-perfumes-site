@@ -353,22 +353,30 @@ async function cotarFrete(env, cep, linhas, produtos, totalProdutos) {
 
 let cacheProdutos = null; // { quando, lista, painel, mapa }
 
+// link do produto sem "#" e sem código aleatório: nome-marca-mlml (ex.: la-vie-est-belle-lancome-100ml). Mesma conta em index.html — mexeu aqui, mexe lá também.
+const semAcento = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const slugProduto = p => semAcento(`${p.nome}-${p.marca}${p.vol ? '-' + p.vol.replace(/\s+/g, '') : ''}`).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+
 /* ------------------------------------------- prévia do link (WhatsApp etc.) */
-// "/" mostra a capa da Hera; "/p/<id>" mostra a foto e o nome do perfume e abre a página dele no site
+// "/" mostra a capa da Hera; "/p/<produto>" mostra a foto e o nome do perfume e abre a página dele no site
 async function paginaComPrevia(env, url) {
   const resp = await env.ASSETS.fetch(new Request(url.origin + '/'));
   if (!resp.ok) return resp;
   const origem = (env.SITE_URL || url.origin).replace(/\/+$/, '');
   let meta = { titulo: 'Hera Perfumes — Perfumaria de grife', desc: null, imagem: origem + '/assets/compartilhar/hera-grife.jpg', url: origem + '/', alt: 'Hera Perfumes' };
-  let idProduto = null;
   const m = url.pathname.match(/^\/p\/([^/]+)/);
   if (m) {
-    idProduto = decodeURIComponent(m[1]);
-    let p = null;
+    const chave = decodeURIComponent(m[1]);
+    let lista = [];
     try {
       const r = await env.ASSETS.fetch(new Request(url.origin + '/produtos.json'));
-      if (r.ok) p = (await r.json()).find(x => x.id === idProduto) || null;
+      if (r.ok) lista = await r.json();
     } catch (e) {}
+    let p = lista.find(x => slugProduto(x) === chave);
+    if (!p) { // link antigo (código em vez do nome): manda pro endereço novo
+      p = lista.find(x => x.id === chave);
+      if (p) return Response.redirect(`${origem}/p/${encodeURIComponent(slugProduto(p))}`, 301);
+    }
     if (!p) return Response.redirect(url.origin + '/#catalogo', 302);
     const vp = doPainel((await precosPainel(env).catch(() => ({ precos: {} }))).precos, p); // preço do Painel, se houver
     if (vp && vp.preco > 0) p = { ...p, preco: vp.preco, preco_de: vp.preco_de };
@@ -382,7 +390,7 @@ async function paginaComPrevia(env, url) {
       titulo: `${p.marca} ${p.nome} — Hera Perfumes`,
       desc: `${tipo ? tipo + '. ' : ''}${de}. Perfume original. Em até 3x sem juros no cartão.`,
       imagem: `${origem}/assets/compartilhar/${encodeURIComponent(p.id)}.jpg`,
-      url: `${origem}/p/${encodeURIComponent(p.id)}`,
+      url: `${origem}/p/${encodeURIComponent(slugProduto(p))}`,
       alt: `${p.marca} ${p.nome}`,
     };
   }
@@ -394,8 +402,7 @@ async function paginaComPrevia(env, url) {
     .on('meta[property="og:image:alt"]', troca(meta.alt));
   if (meta.desc) {
     rw = rw.on('meta[property="og:description"]', troca(meta.desc)).on('meta[name="description"]', troca(meta.desc))
-      .on('title', { element(el) { el.setInnerContent(meta.titulo); } })
-      .on('head', { element(el) { el.prepend(`<script>history.replaceState(null,'','/#produto/'+${JSON.stringify(idProduto).replace(/</g, '\\u003c')})</script>`, { html: true }); } });
+      .on('title', { element(el) { el.setInnerContent(meta.titulo); } });
   }
   const out = rw.transform(resp);
   const h = new Headers(out.headers);
