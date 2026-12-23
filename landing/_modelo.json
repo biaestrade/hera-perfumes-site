@@ -1,0 +1,29 @@
+// MODELO de landing page. Não edite este arquivo — copie-o com outro nome.
+//
+// Para criar uma landing page nova:
+// 1. Copie este arquivo para landing/<nome-da-pagina>.json (o nome do
+//    arquivo vira o endereço: landing/exemplo.json abre em
+//    heraevodiaperfumes.com.br/exemplo).
+// 2. Preencha os 4 campos abaixo.
+// 3. Suba pro GitHub (ou peça pro Claude Code subir) — a página é gerada
+//    sozinha, sem precisar escrever nenhum código.
+//
+// Esse arquivo não muda o que aparece no site (produtos, preços, textos da
+// página) — isso continua sendo a mesma loja de sempre. Ele só troca o que
+// aparece quando alguém compartilha o link no WhatsApp/Instagram/Facebook:
+// o título, a descrição, a imagem e o endereço de compartilhamento.
+{
+  // Título da página (aparece na aba do navegador e no card de compartilhar).
+  "titulo": "Nome da campanha — Hera Perfumes",
+
+  // Descrição curta (aparece embaixo do título no card de compartilhar).
+  "descricao": "Uma frase curta explicando a campanha.",
+
+  // Nome do arquivo de imagem dentro de assets/compartilhar/ (ex.: já deve
+  // existir essa imagem lá, com a foto escolhida pra campanha).
+  "imagem": "nome-do-arquivo.jpg",
+
+  // Texto alternativo da imagem, pra quem usa leitor de tela (descreva a foto
+  // em uma frase simples).
+  "alt": "Descrição simples da imagem"
+}
