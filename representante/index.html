@@ -106,6 +106,11 @@ label.campo input:focus{outline:2px solid var(--rosa-antigo);outline-offset:1px;
 .entrega.Enviado{background:#e6eef8;color:#22508a}
 .entrega.Em{background:var(--creme);color:var(--bordo)}
 .vendo{background:var(--dourado-claro);color:var(--bordo);padding:10px 16px;text-align:center;font-size:13px;font-weight:500}.vendo a{font-weight:600}
+.midia-tags{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.midia-tags button{min-height:34px;border:1px solid var(--linha);background:#fff;color:var(--texto);border-radius:999px;padding:0 16px;font-size:12px;font-weight:600;cursor:pointer}
+.midia-tags button.ativo{background:var(--bordo);border-color:var(--bordo);color:var(--off)}
+.midia .etiquetas{display:flex;flex-wrap:wrap;gap:4px;margin:-4px 0 0}
+.midia .etiquetas span{background:var(--rosado);color:var(--carmim);border-radius:6px;padding:2px 8px;font-size:11px;font-weight:600}
 .midias{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 @media(min-width:640px){.midias{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .midia{background:#fff;border:1px solid var(--linha);border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
@@ -116,7 +121,8 @@ label.campo input:focus{outline:2px solid var(--rosa-antigo);outline-offset:1px;
 .midia .info{padding:12px;display:flex;flex-direction:column;gap:10px;flex:1}
 .midia .info b{font-size:13px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
 .midia .info small{display:block;font-weight:400;font-size:12px;color:var(--suave);margin-top:2px}
-.midia .copiar{display:flex;align-items:center;justify-content:center;text-decoration:none;margin-top:auto}
+.midia .botoes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:auto}
+.midia .copiar{display:flex;align-items:center;justify-content:center;text-decoration:none;margin-top:0;min-height:40px;font-size:12px;padding:0 6px}
 .vazio{background:#fff;border:1px dashed var(--linha);border-radius:16px;padding:22px;text-align:center;color:var(--suave);font-size:14px}
 .pagamentos{font-size:14px;color:var(--texto);padding-left:18px;margin:0}
 .pagamentos li{margin:4px 0}
@@ -209,7 +215,7 @@ footer{padding:20px 0 calc(28px + env(safe-area-inset-bottom));text-align:center
         <div class="bloco" id="bloco-total"></div>
       </div>
       <div class="secao"><h2>Seu código</h2><div id="cupons"></div></div>
-      <div class="secao" id="secao-midias" hidden><h2>Mídias para divulgar</h2><div class="midias" id="midias"></div></div>
+      <div class="secao" id="secao-midias" hidden><h2>Mídias para divulgar</h2><div class="midia-tags" id="midia-tags"></div><div class="midias" id="midias"></div></div>
       <div class="secao"><h2 id="titulo-vendas">Vendas do mês</h2><div id="vendas"></div></div>
       <div class="secao" id="secao-pagos" hidden><h2>Comissões pagas</h2><div class="bloco"><ul class="pagamentos" id="pagos"></ul></div></div>
     </div>
@@ -224,6 +230,7 @@ footer{padding:20px 0 calc(28px + env(safe-area-inset-bottom));text-align:center
   var CHAVE = 'hera-rep-sessao';
   var sessao = ''; try { sessao = localStorage.getItem(CHAVE) || ''; } catch(e) {}
   var tokenLink = '';
+  var midiasTodas = [], tagAtiva = ''; // mídias carregadas e a tag escolhida para filtrar ('' = todas)
   var VER = window.HERA_VER_COMO || null; // a Hera olhando pelo painel (só leitura, sem sessão)
   var $ = function(id){ return document.getElementById(id); };
   var reais = function(c){ return 'R$ ' + ((c||0)/100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.'); };
@@ -315,6 +322,49 @@ footer{padding:20px 0 calc(28px + env(safe-area-inset-bottom));text-align:center
   });
   $('mes').addEventListener('change', function(){ carregaPainel(this.value); });
 
+  var EXTENSOES = { 'image/jpeg':'jpg', 'image/png':'png', 'image/webp':'webp', 'image/gif':'gif', 'image/heic':'heic', 'video/mp4':'mp4', 'video/quicktime':'mov', 'video/webm':'webm', 'application/pdf':'pdf' };
+  function nomeArquivo(titulo, tipo){ return titulo.replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 80) + '.' + (EXTENSOES[tipo] || 'bin'); }
+  // Compartilha de verdade (o arquivo vai pro WhatsApp, Instagram etc., não só um link) quando o aparelho permite.
+  // Sem isso, ou arquivo grande demais pra baixar rapidinho, cai pra "copiar o link de baixar".
+  var LIMITE_ARQUIVO = 80 * 1024 * 1024;
+  function compartilhar(botao){
+    var titulo = botao.getAttribute('data-titulo'), url = botao.getAttribute('data-url'), baixar = botao.getAttribute('data-baixar');
+    var tipo = botao.getAttribute('data-tipo'), tamanho = Number(botao.getAttribute('data-tamanho'));
+    if (!navigator.share) return copiar(baixar, botao, 'Compartilhar');
+    if (!navigator.canShare || tamanho > LIMITE_ARQUIVO) { navigator.share({ title: titulo, url: baixar }).catch(function(){}); return; }
+    var original = botao.textContent; botao.disabled = true; botao.textContent = 'Preparando…';
+    fetch(url).then(function(r){ if (!r.ok) throw new Error(); return r.blob(); }).then(function(blob){
+      var arq = new File([blob], nomeArquivo(titulo, tipo), { type: tipo });
+      if (navigator.canShare({ files: [arq] })) return navigator.share({ files: [arq], title: titulo });
+      return navigator.share({ title: titulo, url: baixar });
+    }).catch(function(e){
+      botao.disabled = false; botao.textContent = original;
+      if (e && e.name !== 'AbortError') copiar(baixar, botao, original);
+    }).then(function(){ if (botao.disabled) { botao.disabled = false; botao.textContent = original; } });
+  }
+
+  function capitaliza(t){ return t.charAt(0).toUpperCase() + t.slice(1); }
+  function desenhaMidias(){
+    var vistas = {}, tags = [];
+    midiasTodas.forEach(function(m){ (m.tags || []).forEach(function(t){ if (!vistas[t]) { vistas[t] = true; tags.push(t); } }); });
+    if (tagAtiva && tags.indexOf(tagAtiva) === -1) tagAtiva = '';
+    var chip = function(valor, rotulo){ return '<button type="button" class="'+(valor === tagAtiva ? 'ativo' : '')+'" data-tag="'+esc(valor)+'">'+esc(rotulo)+'</button>'; };
+    $('midia-tags').innerHTML = tags.length ? chip('', 'Todas') + tags.map(function(t){ return chip(t, capitaliza(t)); }).join('') : '';
+    $('midia-tags').querySelectorAll('button').forEach(function(b){ b.addEventListener('click', function(){ tagAtiva = b.getAttribute('data-tag'); desenhaMidias(); }); });
+
+    var midias = tagAtiva ? midiasTodas.filter(function(m){ return (m.tags || []).indexOf(tagAtiva) !== -1; }) : midiasTodas;
+    $('midias').innerHTML = midias.length ? midias.map(function(m){
+      var video = m.tipo.indexOf('video/') === 0, foto = m.tipo.indexOf('image/') === 0, mb = m.tamanho / 1048576;
+      return '<article class="midia"><a class="capa" href="'+esc(m.url)+'" target="_blank" rel="noopener" aria-label="Abrir '+esc(m.titulo)+'">'+(video || foto ? (m.capa ? '' : video ? '' : 'Foto') : 'PDF') +
+        (m.capa ? '<img src="'+esc(m.capa)+'" alt="" loading="lazy">' : '') + (video ? '<span class="toca"></span>' : '') + '</a>' +
+        '<div class="info"><b>'+esc(m.titulo)+'<small>'+(video ? 'Vídeo' : foto ? 'Foto' : 'PDF')+' · '+(mb >= 1 ? mb.toFixed(1).replace('.', ',')+' MB' : Math.max(1, Math.round(m.tamanho/1024))+' KB')+'</small></b>' +
+        (m.tags && m.tags.length ? '<div class="etiquetas">'+m.tags.map(function(t){ return '<span>'+esc(capitaliza(t))+'</span>'; }).join('')+'</div>' : '') +
+        '<div class="botoes"><a class="copiar cheio" href="'+esc(m.baixar)+'">Baixar</a>' +
+        '<button type="button" class="copiar" data-compartilhar data-titulo="'+esc(m.titulo)+'" data-url="'+esc(m.url)+'" data-baixar="'+esc(m.baixar)+'" data-tipo="'+esc(m.tipo)+'" data-tamanho="'+m.tamanho+'">Compartilhar</button></div></div></article>';
+    }).join('') : '<div class="vazio">Nenhuma mídia com essa tag.</div>';
+    $('midias').querySelectorAll('[data-compartilhar]').forEach(function(b){ b.addEventListener('click', function(){ compartilhar(b); }); });
+  }
+
   function copiar(texto, botao, rotulo){
     var feito = function(){ botao.textContent = 'Copiado!'; botao.classList.add('ok'); setTimeout(function(){ botao.textContent = rotulo; botao.classList.remove('ok'); }, 1800); };
     if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(texto).then(feito, function(){ reserva(); });
@@ -358,15 +408,9 @@ footer{padding:20px 0 calc(28px + env(safe-area-inset-bottom));text-align:center
       b.addEventListener('click', function(){ copiar(tipo === 'link' ? x.link : x.codigo, b, b.textContent); });
     });
 
-    var midias = d.midias || [];
-    $('secao-midias').hidden = !midias.length;
-    $('midias').innerHTML = midias.map(function(m){
-      var video = m.tipo.indexOf('video/') === 0, foto = m.tipo.indexOf('image/') === 0, mb = m.tamanho / 1048576;
-      return '<article class="midia"><a class="capa" href="'+esc(m.url)+'" target="_blank" rel="noopener" aria-label="Abrir '+esc(m.titulo)+'">'+(video || foto ? (m.capa ? '' : video ? '' : 'Foto') : 'PDF') +
-        (m.capa ? '<img src="'+esc(m.capa)+'" alt="" loading="lazy">' : '') + (video ? '<span class="toca"></span>' : '') + '</a>' +
-        '<div class="info"><b>'+esc(m.titulo)+'<small>'+(video ? 'Vídeo' : foto ? 'Foto' : 'PDF')+' · '+(mb >= 1 ? mb.toFixed(1).replace('.', ',')+' MB' : Math.max(1, Math.round(m.tamanho/1024))+' KB')+'</small></b>' +
-        '<a class="copiar cheio" href="'+esc(m.baixar)+'">Baixar</a></div></article>';
-    }).join('');
+    midiasTodas = d.midias || []; tagAtiva = '';
+    $('secao-midias').hidden = !midiasTodas.length;
+    desenhaMidias();
 
     $('titulo-vendas').textContent = 'Vendas de ' + nomeMes(d.mes);
     $('vendas').innerHTML = d.vendas.length ? d.vendas.map(function(v){

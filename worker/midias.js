@@ -10,6 +10,9 @@
 import { molduraAdmin } from './representantes.js';
 
 const PARTE = 20 * 1024 * 1024;
+// sugestões que aparecem no painel; a Hera pode digitar qualquer outra também
+const TAGS_SUGERIDAS = ['Post', 'Story', 'Institucional', 'Campanha', 'Perfumes'];
+
 const MAXIMO = 500 * 1024 * 1024;
 const MINIATURA_MAX = 600 * 1024;
 const MEIO_DIA = 12 * 3600e3;
@@ -41,7 +44,8 @@ async function comEnderecos(env, origem, lista) {
   return Promise.all(lista.map(async m => {
     const s = hex(await crypto.subtle.sign('HMAC', chave, new TextEncoder().encode(`${m.id}.${e}`)));
     const url = `${origem}/api/midia/${m.id}?e=${e}&s=${s}`;
-    return { ...m, url, baixar: url + '&b=1', capa: m.miniatura ? url + '&m=1' : '' };
+    const tags = String(m.tags || '').split(',').map(t => t.trim()).filter(Boolean);
+    return { ...m, url, baixar: url + '&b=1', capa: m.miniatura ? url + '&m=1' : '', tags };
   }));
 }
 
@@ -67,6 +71,8 @@ export async function servirMidia(request, env, url) {
   const h = new Headers({
     'Content-Type': capa ? 'image/jpeg' : m.tipo, 'X-Content-Type-Options': 'nosniff',
     'Cache-Control': 'private, max-age=43200', 'Accept-Ranges': 'bytes', ETag: o.httpEtag, 'Referrer-Policy': 'no-referrer',
+    // o link já é a proteção (assinado e com vencimento): libera para o botão "Compartilhar" buscar o arquivo em JS, de qualquer site
+    'Access-Control-Allow-Origin': '*',
   });
   if (url.searchParams.get('b') === '1') {
     h.set('Content-Disposition', `attachment; filename="${m.arquivo.normalize('NFD').replace(/[^\x20-\x7e]|["\\]/g, '')}"; filename*=UTF-8''${encodeURIComponent(m.arquivo).replace(/['()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase())}`);
@@ -86,7 +92,7 @@ export async function servirMidia(request, env, url) {
 export async function midiasDoRep(env, origem, repId) {
   if (!env.MIDIAS) return [];
   const { results } = await env.DB.prepare(
-    `SELECT id, titulo, tipo, tamanho, miniatura, criado_em FROM midias
+    `SELECT id, titulo, tipo, tamanho, miniatura, tags, criado_em FROM midias
      WHERE envio_id IS NULL AND (representante_id IS NULL OR representante_id = ?1) ORDER BY criado_em DESC LIMIT 200`
   ).bind(repId).all();
   return (await comEnderecos(env, origem, results || [])).map(({ miniatura, id, ...m }) => m);
@@ -94,6 +100,15 @@ export async function midiasDoRep(env, origem, repId) {
 
 /* ---------------------------------------------------- envio pelo /admin */
 
+// tags livres, separadas por vírgula: minúsculas, sem repetir, até 8
+function limpaTags(v) {
+  const vistas = new Set(), lista = [];
+  for (let t of String(v || '').split(',')) {
+    t = t.trim().toLowerCase().slice(0, 24);
+    if (t && !vistas.has(t) && lista.length < 8) { vistas.add(t); lista.push(t); }
+  }
+  return lista.join(', ');
+}
 const limpaNome = v => String(v || '').replace(/[\u0000-\u001f\u007f/\\]/g, ' ').replace(/\s+/g, ' ').trim();
 
 async function donoValido(env, v, h) {
@@ -144,14 +159,15 @@ export async function rotaAdminMidia(request, env, url, h) {
     if (!tipo) throw new h.ErroCliente('Formato não aceito. Use foto (JPG, PNG, WEBP, GIF, HEIC), vídeo (MP4, MOV, WEBM) ou PDF.');
     if (!Number.isInteger(tamanho) || tamanho < 1) throw new h.ErroCliente('O arquivo está vazio.');
     if (tamanho > MAXIMO) throw new h.ErroCliente('Arquivo grande demais: o limite é 500 MB.');
+    const tags = limpaTags(d.tags);
     const rep = await donoValido(env, d.para, h);
     // limpeza: envios que pararam no meio há mais de um dia
     const velhas = (await env.DB.prepare('SELECT * FROM midias WHERE envio_id IS NOT NULL AND criado_em < ?1 LIMIT 5').bind(new Date(Date.now() - 864e5).toISOString()).all()).results || [];
     for (const v of velhas) await apagarMidia(env, v).catch(() => {});
     const id = h.tokenNovo().slice(0, 32);
     const envio = await env.MIDIAS.createMultipartUpload(id, { httpMetadata: { contentType: tipo } });
-    await env.DB.prepare('INSERT INTO midias (id, titulo, arquivo, tipo, tamanho, representante_id, envio_id, criado_em) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)')
-      .bind(id, arquivo.replace(/\.[^.]+$/, '').replace(/_+/g, ' ').trim().slice(0, 100) || 'Mídia', arquivo, tipo, tamanho, rep, envio.uploadId, new Date().toISOString()).run();
+    await env.DB.prepare('INSERT INTO midias (id, titulo, arquivo, tipo, tamanho, representante_id, tags, envio_id, criado_em) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)')
+      .bind(id, arquivo.replace(/\.[^.]+$/, '').replace(/_+/g, ' ').trim().slice(0, 100) || 'Mídia', arquivo, tipo, tamanho, rep, tags, envio.uploadId, new Date().toISOString()).run();
     return h.json({ id, parte: PARTE });
   }
   const m = await buscar(d.id);
@@ -166,7 +182,7 @@ export async function rotaAdminMidia(request, env, url, h) {
   if (acao === 'mudar') {
     const titulo = limpaNome(d.titulo).slice(0, 100);
     if (!titulo) throw new h.ErroCliente('Escreva um nome para a mídia.');
-    await env.DB.prepare('UPDATE midias SET titulo = ?2, representante_id = ?3 WHERE id = ?1').bind(m.id, titulo, await donoValido(env, d.para, h)).run();
+    await env.DB.prepare('UPDATE midias SET titulo = ?2, representante_id = ?3, tags = ?4 WHERE id = ?1').bind(m.id, titulo, await donoValido(env, d.para, h), limpaTags(d.tags)).run();
     return h.json({ ok: true });
   }
   if (acao === 'excluir') { await apagarMidia(env, m); return h.json({ ok: true }); }
@@ -184,11 +200,13 @@ export async function paginaAdminMidias(request, env, h) {
   const reps = (await env.DB.prepare('SELECT id, nome, ativo FROM representantes ORDER BY ativo DESC, nome').all()).results || [];
   const x = h.escHtml;
   const opcoes = sel => `<option value="">Todos os representantes</option>` + reps.map(r => `<option value="${r.id}"${r.id === sel ? ' selected' : ''}>Só ${x(r.nome)}${r.ativo ? '' : ' (desativado)'}</option>`).join('');
+  const listaTags = sel => `<input name="tags" list="md-tags-sugestao" value="${x(sel)}" maxlength="200" placeholder="post, campanha de natal">`;
   const cartoes = (await comEnderecos(env, new URL(request.url).origin, lista)).map(m => `<article class="md" data-id="${m.id}">
       <a class="md-capa" href="${x(m.url)}" target="_blank" rel="noopener" aria-label="Abrir ${x(m.titulo)}">${m.capa ? `<img src="${x(m.capa)}" alt="" loading="lazy">` : ''}<span class="md-tipo">${especie(m.tipo)}</span></a>
       <form class="md-form">
         <label>Nome<input name="titulo" value="${x(m.titulo)}" maxlength="100" required></label>
         <label>Quem vê<select name="para">${opcoes(m.representante_id)}</select></label>
+        <label>Tags (vírgula)${listaTags(m.tags)}</label>
         <small>${tamanhoBr(m.tamanho)} · enviada em ${m.criado_em.slice(0, 10).split('-').reverse().join('/')}</small>
         <div class="md-acoes"><button class="mini">Salvar</button><button type="button" class="mini perigo" data-excluir>Excluir</button></div>
         <p class="md-msg" aria-live="polite"></p>
@@ -196,7 +214,11 @@ export async function paginaAdminMidias(request, env, h) {
   const total = lista.reduce((t, m) => t + m.tamanho, 0);
   const conteudo = `<header class="cabeca"><div><h1>Mídias</h1><p>O que você sobe aqui aparece na Área do Representante, para ver e baixar.</p></div></header>
 <section class="cartao"><h2>Enviar mídias</h2>
-  <label class="md-para">Quem vai ver<select id="para">${opcoes(null)}</select></label>
+  <div class="md-campos-envio">
+    <label class="md-para">Quem vai ver<select id="para">${opcoes(null)}</select></label>
+    <label class="md-para">Tags (vírgula)<input id="tags" list="md-tags-sugestao" placeholder="post, campanha de natal"></label>
+  </div>
+  <datalist id="md-tags-sugestao">${TAGS_SUGERIDAS.map(t => `<option value="${x(t.toLowerCase())}">`).join('')}</datalist>
   <label class="md-solta" id="solta"><input type="file" id="arquivos" multiple accept="${Object.keys(TIPOS).map(t => '.' + t).join(',')}">
     <b>Arraste as fotos e os vídeos para cá</b><span>ou toque para escolher · fotos, vídeos e PDF de até 500 MB</span></label>
   <ul class="md-fila" id="fila" aria-live="polite"></ul>
@@ -208,7 +230,8 @@ export async function paginaAdminMidias(request, env, h) {
 }
 
 const CSS = `
-.md-para{max-width:360px;margin-bottom:14px}
+.md-campos-envio{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));margin-bottom:14px}
+.md-para{max-width:360px;margin-bottom:0}
 .md-solta{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:150px;padding:20px;border:2px dashed #C9A9B1;border-radius:14px;background:#FCF8F5;text-align:center;cursor:pointer}
 .md-solta b{font-size:15px;color:#3B0B18}.md-solta span{font-weight:400;font-size:13px}.md-solta.sobre,.md-solta:hover,.md-solta:focus-within{border-color:#88072B;background:#F9EFF0}
 .md-solta input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
@@ -246,7 +269,7 @@ const SCRIPT = `(function(){
       v.onloadeddata=function(){ v.currentTime=Math.min(1,(v.duration||0)/2); }; v.onseeked=function(){ desenha(v,v.videoWidth,v.videoHeight); }; v.onerror=function(){ fim(); }; v.src=url; }
     else { var i=new Image(); i.onload=function(){ desenha(i,i.naturalWidth,i.naturalHeight); }; i.onerror=function(){ fim(); }; i.src=url; } }); }
   async function envia(t){ var id=null; try{
-      t.diz('Enviando…'); var ini=await chama('iniciar',{nome:t.arq.name,tamanho:t.arq.size,para:t.para}); id=ini.id; var partes=[];
+      t.diz('Enviando…'); var ini=await chama('iniciar',{nome:t.arq.name,tamanho:t.arq.size,para:t.para,tags:t.tags}); id=ini.id; var partes=[];
       for(var de=0,n=1;de<t.arq.size;de+=ini.parte,n++){ var p=t.arq.slice(de,de+ini.parte), base=de, num=n;
         partes.push(await comTentativas(function(){ return parte(id,num,p,function(l){ var pc=Math.min(99,Math.round((base+l)/t.arq.size*100)); t.barra.value=pc; t.diz(pc+'%'); }); })); }
       var c=await capa(t.arq); if(c) await fetch('/api/admin/midia/miniatura?id='+id,{method:'POST',body:c}).catch(function(){});
@@ -255,14 +278,14 @@ const SCRIPT = `(function(){
   async function anda(){ if(ocupado) return; ocupado=true; falhas=0; while(espera.length) await envia(espera.shift()); ocupado=false; if(!falhas) location.reload(); }
   function junta(lista){ Array.prototype.forEach.call(lista,function(arq){ var li=document.createElement('li'), s=document.createElement('span'), m=document.createElement('small'), b=document.createElement('progress');
       s.textContent=arq.name; m.textContent='Na fila'; b.max=100; b.value=0; li.append(s,m,b); fila.append(li);
-      espera.push({arq:arq,para:para.value,li:li,barra:b,diz:function(x){ m.textContent=x; }}); }); anda(); }
+      espera.push({arq:arq,para:para.value,tags:document.getElementById('tags').value,li:li,barra:b,diz:function(x){ m.textContent=x; }}); }); anda(); }
   campo.addEventListener('change',function(){ var l=Array.from(campo.files); campo.value=''; if(l.length) junta(l); });
   ['dragenter','dragover'].forEach(function(t){ solta.addEventListener(t,function(e){ e.preventDefault(); solta.classList.add('sobre'); }); });
   ['dragleave','drop'].forEach(function(t){ solta.addEventListener(t,function(e){ e.preventDefault(); solta.classList.remove('sobre'); if(t==='drop'&&e.dataTransfer.files.length) junta(e.dataTransfer.files); }); });
   window.addEventListener('beforeunload',function(e){ if(ocupado) e.preventDefault(); });
   document.querySelectorAll('.md').forEach(function(c){ var f=c.querySelector('form'), m=c.querySelector('.md-msg'), id=c.getAttribute('data-id');
     function diz(t,erro){ m.textContent=t; m.className='md-msg'+(erro?' erro':''); }
-    f.addEventListener('submit',function(e){ e.preventDefault(); chama('mudar',{id:id,titulo:f.titulo.value,para:f.para.value}).then(function(){ diz('Salvo.'); },function(x){ diz(x.message,true); }); });
+    f.addEventListener('submit',function(e){ e.preventDefault(); chama('mudar',{id:id,titulo:f.titulo.value,para:f.para.value,tags:f.tags.value}).then(function(){ diz('Salvo.'); },function(x){ diz(x.message,true); }); });
     c.querySelector('[data-excluir]').addEventListener('click',function(){ if(!confirm('Excluir esta mídia? Ela some para os representantes e não dá para desfazer.')) return;
       chama('excluir',{id:id}).then(function(){ location.reload(); },function(x){ diz(x.message,true); }); }); });
 })();`;
