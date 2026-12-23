@@ -563,6 +563,25 @@ async function buscaCupom(env, codigo) {
   return c;
 }
 
+// Cupom de uso único: verifica se esse e-mail, CPF ou telefone já tem um pedido PAGO com esse código.
+// Checkout criado, Pix não pago ou cartão recusado não contam (a pessoa pode tentar de novo).
+async function cupomJaUsado(env, codigo, identidade) {
+  const email = String(identidade && identidade.email || '').trim().toLowerCase();
+  const cpf = soNumeros(identidade && identidade.cpf);
+  const telefone = soNumeros(identidade && identidade.telefone);
+  if (!email && !cpf && !telefone) return false;
+  const { results } = await env.DB.prepare(
+    `SELECT email_cliente, entrega FROM pedidos WHERE cupom = ?1 AND status LIKE 'aprovado%' AND excluido_em IS NULL`
+  ).bind(codigo).all();
+  for (const p of results || []) {
+    if (email && String(p.email_cliente || '').trim().toLowerCase() === email) return true;
+    let ent = {}; try { ent = JSON.parse(p.entrega || '{}'); } catch (e) {}
+    if (cpf && soNumeros(ent.cpf) === cpf) return true;
+    if (telefone && soNumeros(ent.telefone) === telefone) return true;
+  }
+  return false;
+}
+
 /* ----------------------------------------------------------------- cálculo */
 
 function lerItens(corpo) {
@@ -579,12 +598,19 @@ function lerItens(corpo) {
   return [...junto].map(([id, quantidade]) => ({ id, quantidade }));
 }
 
-async function calcular(env, corpo, cepEntrega) {
+async function calcular(env, corpo, cepEntrega, identidade) {
   const r = regras(env);
   const itens = lerItens(corpo);
   const produtos = await produtosOficiais(env);
   const codigo = normalizaCupom(corpo && corpo.cupom);
-  const cupom = await buscaCupom(env, codigo);
+  let cupom = await buscaCupom(env, codigo);
+  // cupom de uso único: se já der para identificar a cliente (sessão ou dados do checkout) e ela já tiver
+  // um pedido pago com esse código, o cupom não vale mais (continua sendo pedido de verdade, sem travar à toa)
+  let cupomBloqueado = false;
+  if (cupom && cupom.uso_unico && identidade && await cupomJaUsado(env, cupom.codigo, identidade)) {
+    cupomBloqueado = true;
+    cupom = null;
+  }
 
   const pctBase = r.descontoBaseNoOnline ? r.descontoBasePct : 0;
   const pctCupom = cupom ? Number(cupom.desconto_pct) || 0 : 0;
@@ -681,7 +707,8 @@ async function calcular(env, corpo, cepEntrega) {
   const descontoCodigo = subtotal - totalCartaoProdutos;
 
   let mensagemCupom = '';
-  if (codigo && !cupom) mensagemCupom = 'Código não encontrado ou inativo.';
+  if (cupomBloqueado) mensagemCupom = 'Este cupom é de uso único e já foi utilizado na sua conta.';
+  else if (codigo && !cupom) mensagemCupom = 'Código não encontrado ou inativo.';
   else if (cupom && r.combinar === 'maior' && pctCupom < pctBase) mensagemCupom = `Código aplicado. O desconto do site (${pctBase}%) é maior e foi mantido.`;
   else if (cupom && fixoCupom > 0) mensagemCupom = fixoAplicado > 0 ? `Código aplicado: ${reaisTxt(fixoAplicado)} de desconto.` : 'Código aplicado, mas o valor do carrinho é baixo demais para o desconto.';
   else if (cupom) mensagemCupom = pctCupom > 0 ? `Código aplicado: ${pctCupom}% de desconto.` : 'Código aplicado.';
@@ -693,7 +720,7 @@ async function calcular(env, corpo, cepEntrega) {
     total: totalProdutos + frete,
     metodo, pixPct, descontoPix, descontoCodigo,
     totalPix: totalPixProdutos + frete, totalCartao: totalCartaoProdutos + frete,
-    pct, nomeDesconto, mensagemCupom, codigo, cupom,
+    pct, nomeDesconto, mensagemCupom, codigo, cupom, cupomBloqueado,
     comissaoPct,
     // comissão calculada sobre o valor dos produtos já com desconto (sem frete)
     comissaoCentavos: Math.round(totalProdutos * comissaoPct / 100),
@@ -709,7 +736,12 @@ async function lerCorpo(request) {
 /* ----------------------------------------------------------------- cotação */
 
 async function cotacao(request, env) {
-  const c = await calcular(env, await lerCorpo(request));
+  // cupom de uso único: se a cliente já estiver logada, dá pra checar aqui no carrinho; sem conta, a
+  // checagem que vale de verdade acontece de novo em criarPagamento, antes de criar o pagamento.
+  const sessao = await sessaoAtual(request, env);
+  const perfilSessao = sessao && env.DB ? await env.DB.prepare('SELECT cpf, telefone FROM clientes WHERE email = ?1').bind(sessao.email).first() : null;
+  const identidade = sessao ? { email: sessao.email, cpf: perfilSessao && perfilSessao.cpf, telefone: perfilSessao && perfilSessao.telefone } : null;
+  const c = await calcular(env, await lerCorpo(request), undefined, identidade);
   return {
     subtotal: c.subtotal,
     desconto: c.desconto,
@@ -749,11 +781,14 @@ async function pagar(request, env) {
 async function criarPagamento(request, env, corpo, emailCliente, perfil, visitante) {
   if (!env.MP_ACCESS_TOKEN) throw new Error('MP_ACCESS_TOKEN não configurado');
   if (!env.DB) throw new Error('banco D1 não configurado');
-  const c = await calcular(env, corpo, perfil.cep);
+  // checagem de uso único que vale de verdade: no servidor, com os dados reais do checkout (não do navegador)
+  const c = await calcular(env, corpo, perfil.cep, { email: emailCliente, cpf: perfil.cpf, telefone: perfil.telefone });
   if (c.freteAtivo && !c.freteEscolhido) throw new ErroCliente(visitante
     ? 'Não conseguimos calcular o frete para esse CEP. Confira o CEP ou fale com a Hera pelo WhatsApp.'
     : 'Não conseguimos calcular o frete para o CEP da sua conta. Confira o CEP em Minha conta ou fale com a Hera pelo WhatsApp.');
-  if (corpo.cupom && !c.cupom) throw new ErroCliente('Esse código promocional não é válido. Corrija ou apague o código.');
+  if (corpo.cupom && !c.cupom) throw new ErroCliente(c.cupomBloqueado
+    ? 'Este cupom é de uso único e já foi utilizado na sua conta.'
+    : 'Esse código promocional não é válido. Corrija ou apague o código.');
   // O valor cobrado é sempre o calculado aqui (preços do Painel; reserva: produtos.json), nunca o do navegador.
   // Se o preço que a cliente viu no carrinho (preco_visto, em centavos) mudou, não abre o pagamento: devolve os
   // preços novos, o site atualiza o carrinho e avisa; no próximo clique ela paga o preço novo.
@@ -1834,13 +1869,16 @@ async function enviarDadosPainel(env) {
     'SELECT rc.codigo, r.comissao_pct FROM representante_cupons rc JOIN representantes r ON r.id = rc.representante_id'
   ).all().catch(() => ({ results: [] }))).results) || []).map(x => [x.codigo, x.comissao_pct]));
 
+  const porCodigo = await resumoPorCodigo(env).catch(() => []);
   const dados = {
     gerado_em: iso(agora), modo: env.MODO || 'teste', cupons_ativos: cuponsAtivos,
     // vendas pagas agrupadas pelo código promocional ('' = sem código), valores em reais
-    vendas_por_codigo: (await resumoPorCodigo(env).catch(() => [])).map(r => ({
+    vendas_por_codigo: porCodigo.map(r => ({
       codigo: r.codigo, representante: r.codigo ? r.representante || '' : '', pedidos: r.pedidos,
       vendido: (r.vendido_centavos || 0) / 100, desconto: (r.desconto_centavos || 0) / 100, comissao: (r.comissao_centavos || 0) / 100,
       ultima_venda: r.ultima_venda || '' })),
+    // quantas vezes cada cupom já foi usado em pedidos pagos (o Painel usa isso para mostrar os de uso único)
+    usos_cupom: Object.fromEntries(porCodigo.filter(r => r.codigo).map(r => [r.codigo, r.pedidos])),
     cadastros: cad.map(c => ({ email: c.email, nome: c.nome || '', telefone: c.telefone || '', cidade: c.cidade ? `${c.cidade}/${c.uf || ''}` : '', criado_em: c.criado_em, ultimo_acesso: c.ultimo_acesso || '', promocoes: !!c.aceite_promocoes })),
     carrinhos: car.map(c => {
       let itens = []; try { itens = JSON.parse(c.itens); } catch (e) {}
@@ -2061,7 +2099,7 @@ async function verificarConexoes(env) {
 }
 
 // Cupons que vêm do Painel (hera-cupons.json): grava/atualiza na tabela cupons.
-// Formato de cada um: {codigo, tipo:"valor"|"pct", valor, validoAte, representante, comissao, condicoes, ativo}
+// Formato de cada um: {codigo, tipo:"valor"|"pct", valor, validoAte, representante, comissao, condicoes, ativo, uso_unico}
 // Nunca mexe em nada se a lista vier vazia ou se nenhum cupom for válido.
 // Cupom que veio do Painel e sumiu do arquivo: ativo = 0 (não apaga). Cupons criados no site ficam como estão.
 async function aplicarCuponsDoPainel(env, lista) {
@@ -2084,15 +2122,16 @@ async function aplicarCuponsDoPainel(env, lista) {
       comissao_pct: comissao >= 0 && comissao <= 100 ? comissao : 0,
       condicoes: c.condicoes ? String(c.condicoes).trim().slice(0, 300) : null,
       ativo: c.ativo === false || c.ativo === 0 || c.ativo === 'nao' ? 0 : 1,
+      uso_unico: c.uso_unico === true || c.uso_unico === 1 || c.uso_unico === 'sim' ? 1 : 0,
     });
   }
   if (!validos.length) return `cupons do Painel: ${Array.isArray(lista) ? lista.length : 0} no arquivo, nenhum válido (nada mudou)`;
   const stmts = validos.map(v => env.DB.prepare(
-    `INSERT INTO cupons (codigo, representante, desconto_pct, comissao_pct, ativo, desconto_centavos, condicoes, valido_ate, origem)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'painel')
+    `INSERT INTO cupons (codigo, representante, desconto_pct, comissao_pct, ativo, desconto_centavos, condicoes, valido_ate, origem, uso_unico)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'painel', ?9)
      ON CONFLICT(codigo) DO UPDATE SET representante = ?2, desconto_pct = ?3, comissao_pct = ?4, ativo = ?5,
-       desconto_centavos = ?6, condicoes = ?7, valido_ate = ?8, origem = 'painel'`
-  ).bind(v.codigo, v.representante, v.desconto_pct, v.comissao_pct, v.ativo, v.desconto_centavos, v.condicoes, v.valido_ate));
+       desconto_centavos = ?6, condicoes = ?7, valido_ate = ?8, origem = 'painel', uso_unico = ?9`
+  ).bind(v.codigo, v.representante, v.desconto_pct, v.comissao_pct, v.ativo, v.desconto_centavos, v.condicoes, v.valido_ate, v.uso_unico));
   const codigos = validos.map(v => v.codigo);
   stmts.push(env.DB.prepare(
     `UPDATE cupons SET ativo = 0 WHERE origem = 'painel' AND ativo = 1 AND codigo NOT IN (${codigos.map((_, i) => '?' + (i + 1)).join(',')})`
