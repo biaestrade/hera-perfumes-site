@@ -45,6 +45,7 @@
  * Os cupons ficam na tabela "cupons" do banco D1 (não no código, porque o repositório é público).
  */
 
+import { emailBoasVindas, ASSUNTO_BOAS_VINDAS } from './email-boas-vindas.js';
 import { rotaRep, salvarRepresentante, adminRepresentantesHtml, paginaAdminRepresentantes, ADMIN_REP_CSS, molduraAdmin, representantesParaPainel, comissaoDaVenda, aplicarRepresentantesDoPainel } from './representantes.js';
 import { blingConfigurado, linkConectar, retornoBling, enviarPedidoBling, rodadaBling, notasParaPainel, statusBling, nomeSituacaoNfe, testarBling } from './bling.js';
 
@@ -67,6 +68,7 @@ export default {
       .then(() => enviarDadosPainel(env)).catch(e => console.error('dados do painel', e && e.message)));
     ctx.waitUntil(lembrarCarrinhos(env).catch(e => console.error('lembrete de carrinho', e && e.message)));
     ctx.waitUntil(rodadaAvisos(env).catch(e => console.error('avisos', e && e.message)));
+    ctx.waitUntil(rodadaBoasVindas(env).catch(e => console.error('boas-vindas', e && e.message)));
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -866,6 +868,7 @@ async function pedidoVisitante(request, env, ctx) {
     await env.DB.prepare(`INSERT INTO newsletter (email, nome, origem, aceite_em, criado_em, ativo) VALUES (?1, ?2, 'compra sem conta', ?3, ?3, 1)
       ON CONFLICT(email) DO UPDATE SET ativo = 1, aceite_em = ?3`).bind(email, perfil.nome, agora).run();
     if (!(antes && antes.ativo)) paraPlanilha(env, ctx, { aba: 'newsletter', email, nome: perfil.nome, origem: 'compra sem conta' });
+    await boasVindasNewsletter(env, ctx, email, perfil.nome);
   }
 
   // token que fica só no navegador da cliente: depois do pagamento, prova que é ela no convite "Crie uma senha"
@@ -1634,30 +1637,57 @@ async function sairDaNewsletter(url, env) {
   return pagina('Pronto, você saiu da lista', 'Você não vai mais receber e-mails de promoções da Hera. Os e-mails sobre seus pedidos continuam chegando normalmente.');
 }
 
-// Boas-vindas para quem entrou na lista de promoções (uma vez só). Mostra o cupom de boas-vindas
-// (segredo CUPOM_BOAS_VINDAS no Cloudflare) só se ele estiver ativo e dentro da validade.
+// Boas-vindas para quem entrou na lista de promoções (uma vez só por e-mail).
+// O "#2" no fim da data marca quem já recebeu o modelo novo (Evodiá, 23/12/2026).
+const BV_MODELO = '#2';
+const BV_FALTA = `ativo = 1 AND (boas_vindas_em IS NULL OR boas_vindas_em NOT LIKE '%${BV_MODELO}')`;
+
+// Cupom de boas-vindas: o cupom ativo que começa com BEMVINDO (cadastrado no Painel) ou o do segredo CUPOM_BOAS_VINDAS.
+async function cupomBoasVindas(env) {
+  const l = await env.DB.prepare("SELECT codigo FROM cupons WHERE codigo LIKE 'BEMVINDO%' AND ativo = 1 ORDER BY codigo").all().catch(() => null);
+  for (const cod of [...((l && l.results) || []).map(c => c.codigo), normalizaCupom(env.CUPOM_BOAS_VINDAS || '')]) {
+    const c = cod ? await buscaCupom(env, cod) : null; // confere se está ativo e na validade
+    if (!c) continue;
+    const cent = Number(c.desconto_centavos) || 0, pct = Number(c.desconto_pct) || 0;
+    const vale = cent > 0 ? 'R$ ' + (cent % 100 ? (cent / 100).toFixed(2).replace('.', ',') : cent / 100) : pct > 0 ? pct + '%' : '';
+    if (vale) return { codigo: c.codigo, vale, ate: c.valido_ate ? String(c.valido_ate).slice(0, 10).split('-').reverse().join('/') : '' };
+  }
+  return null;
+}
+
+async function enviaBoasVindas(env, email, nome, cupom) {
+  const antes = await env.DB.prepare(`SELECT boas_vindas_em FROM newsletter WHERE email = ?1 AND ${BV_FALTA}`).bind(email).first();
+  if (!antes) return false;
+  // marca antes de enviar, para nunca sair duas vezes; se o envio falhar, desmarca
+  const r = await env.DB.prepare(`UPDATE newsletter SET boas_vindas_em = ?2 WHERE email = ?1 AND ${BV_FALTA}`).bind(email, new Date().toISOString() + BV_MODELO).run();
+  if (!(r && r.meta && r.meta.changes)) return false;
+  const loja = (env.LOJA_URL || env.SITE_URL || '').replace(/\/+$/, '');
+  const linkSair = `${loja}/api/newsletter/sair?e=${encodeURIComponent(email)}&t=${await assinaturaNews(env, email)}`;
+  const ok = await mandarEmail(env, email, ASSUNTO_BOAS_VINDAS, emailBoasVindas({ nome, cupom, linkSair })).catch(() => false);
+  if (!ok) await env.DB.prepare('UPDATE newsletter SET boas_vindas_em = ?2 WHERE email = ?1').bind(email, antes.boas_vindas_em).run();
+  return ok;
+}
+
 async function boasVindasNewsletter(env, ctx, email, nome) {
   const tarefa = (async () => {
     if (!env.RESEND_API_KEY || !env.DB) return;
-    const n = await env.DB.prepare('SELECT boas_vindas_em, ativo FROM newsletter WHERE email = ?1').bind(email).first();
-    if (!n || !n.ativo || n.boas_vindas_em) return;
-    const site = (env.SITE_URL || env.LOJA_URL || '').replace(/\/+$/, '');
-    const loja = (env.LOJA_URL || env.SITE_URL || '').replace(/\/+$/, '');
-    const cod = normalizaCupom(env.CUPOM_BOAS_VINDAS || '');
-    const cupom = cod ? await buscaCupom(env, cod) : null;
-    const reais = c => 'R$ ' + ((c || 0) / 100).toFixed(2).replace('.', ',');
-    const vale = cupom ? (Number(cupom.desconto_centavos) > 0 ? reais(cupom.desconto_centavos) + ' de desconto' : Number(cupom.desconto_pct) > 0 ? cupom.desconto_pct + '% de desconto' : '') : '';
-    const sair = `${loja}/api/newsletter/sair?e=${encodeURIComponent(email)}&t=${await assinaturaNews(env, email)}`;
-    const p = primeiroNome(nome);
-    const ok = await mandarEmail(env, email, 'Boas-vindas à Hera Perfumes', moldeEmail('Que bom ter você aqui',
-      `${p ? escHtml(p) + ', a' : 'A'} partir de agora você fica sabendo antes dos lançamentos, das ofertas e dos perfumes que acabaram de chegar.<br><br>` +
-      (cupom && vale ? `Para começar, um presente: use o código <b style="font-size:18px;letter-spacing:1px">${escHtml(cupom.codigo)}</b> no carrinho e ganhe <b>${vale}</b>${cupom.valido_ate ? ' (válido até ' + String(cupom.valido_ate).slice(0, 10).split('-').reverse().join('/') + ')' : ''}.<br><br>` : '') +
-      `Todos os perfumes são originais, com nota fiscal, e você paga no Pix com 5% de desconto ou no cartão em até 3x sem juros.` +
-      `<br><br><span style="font-size:12px;color:#8a7a7f">Não quer receber nossas promoções? <a href="${sair}" style="color:#8a7a7f">Sair da lista</a>.</span>`,
-      'Ver os perfumes', `${site}/#catalogo`, true)).catch(() => false);
-    if (ok) await env.DB.prepare('UPDATE newsletter SET boas_vindas_em = ?2 WHERE email = ?1').bind(email, new Date().toISOString()).run();
+    await enviaBoasVindas(env, email, nome, await cupomBoasVindas(env));
   })().catch(e => console.error('boas-vindas', e && e.message));
   if (ctx && ctx.waitUntil) ctx.waitUntil(tarefa); else await tarefa;
+}
+
+// De 30 em 30 minutos: manda para quem já estava inscrito e ainda não recebeu o modelo novo.
+// Só envia com um cupom de boas-vindas ativo. Endereços de teste (@example.com) ficam de fora.
+async function rodadaBoasVindas(env) {
+  if (!env.RESEND_API_KEY || !env.DB) return;
+  const { results } = await env.DB.prepare(`SELECT email, nome FROM newsletter WHERE ${BV_FALTA} AND email NOT LIKE '%@example.%' ORDER BY criado_em LIMIT 20`).all();
+  if (!results.length) return;
+  const cupom = await cupomBoasVindas(env);
+  if (!cupom) return;
+  for (const n of results) {
+    await enviaBoasVindas(env, n.email, n.nome, cupom).catch(e => console.error('boas-vindas', e && e.message));
+    await new Promise(r => setTimeout(r, 600)); // respeita o limite de envios por segundo do Resend
+  }
 }
 
 async function sairDosLembretes(url, env) {
