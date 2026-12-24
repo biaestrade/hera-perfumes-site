@@ -928,7 +928,7 @@ async function pedidoVisitante(request, env, ctx) {
   if (perfil.nome.split(' ').length < 2) throw new ErroCliente('Digite seu nome completo (nome e sobrenome).');
   if (!email) throw new ErroCliente('Confira o e-mail digitado.');
   if (perfil.telefone.length < 10 || perfil.telefone.length > 11) throw new ErroCliente('Confira o celular com DDD.');
-  if (perfil.cpf && !cpfValido(perfil.cpf)) throw new ErroCliente('Confira o CPF digitado (ou deixe o campo em branco).');
+  if (!cpfValido(perfil.cpf)) throw new ErroCliente('Confira o CPF: ele é obrigatório para gerar a etiqueta de envio.');
   if (perfil.cep.length !== 8) throw new ErroCliente('Confira o CEP (8 números).');
   if (!perfil.logradouro || !perfil.numero || !perfil.bairro || !perfil.cidade) throw new ErroCliente('Preencha o endereço completo: rua, número, bairro e cidade.');
   if (!UFS.includes(perfil.uf)) throw new ErroCliente('Confira o estado (UF).');
@@ -2971,7 +2971,7 @@ function cpfValido(c) {
   return true;
 }
 function perfilCompleto(p) {
-  return !!(p && p.nome && p.telefone && p.cep && p.logradouro && p.numero && p.bairro && p.cidade && p.uf);
+  return !!(p && p.nome && p.telefone && p.cpf && p.cep && p.logradouro && p.numero && p.bairro && p.cidade && p.uf);
 }
 function perfilPublico(p) {
   if (!p) return {};

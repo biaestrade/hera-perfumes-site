@@ -1648,7 +1648,7 @@ body.modo-campanha .topo .nome b,body.modo-campanha .topo .nome small{background
         <p>Cuidamos dos seus dados conforme a Lei Geral de Proteção de Dados (LGPD, Lei 13.709/2018). Aqui explicamos, de forma simples, o que guardamos e por quê.</p>
         <p><strong>O que guardamos e para quê</strong></p>
         <ul>
-          <li><strong>Nome completo e CPF (o CPF é opcional):</strong> para emitir a nota fiscal do seu pedido.</li>
+          <li><strong>Nome completo e CPF:</strong> para emitir a nota fiscal e a etiqueta de envio do seu pedido.</li>
           <li><strong>Endereço de entrega:</strong> para enviar o pedido e calcular o frete. Cada pedido guarda uma cópia do endereço usado naquela compra.</li>
           <li><strong>WhatsApp e e-mail:</strong> para entrar na sua conta, confirmar o pedido e avisar sobre pagamento, envio e entrega.</li>
           <li><strong>Data de nascimento (opcional):</strong> para conhecer melhor nossas clientes e personalizar nossas comunicações. Você pode deixar em branco ou apagar quando quiser.</li>
@@ -1738,7 +1738,7 @@ body.modo-campanha .topo .nome b,body.modo-campanha .topo .nome small{background
           <form id="perfil-form" class="perfil-form" novalidate>
             <fieldset><legend>Seus dados <small class="obg-nota"><span class="obg">*</span> campo obrigatório</small></legend>
               <label class="c2"><span>Nome completo<span class="obg" aria-hidden="true">*</span></span><input name="nome" autocomplete="name" maxlength="120" required></label>
-              <label><span>CPF <small>(opcional · para a nota fiscal)</small></span><input name="cpf" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" maxlength="14"></label>
+              <label><span>CPF<span class="obg" aria-hidden="true">*</span> <small>(obrigatório para a nota fiscal e a etiqueta de envio)</small></span><input name="cpf" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" maxlength="14" required></label>
               <label><span>WhatsApp com DDD<span class="obg" aria-hidden="true">*</span></span><input name="telefone" inputmode="tel" autocomplete="tel" placeholder="(11) 90000-0000" maxlength="15" required></label>
               <label><span>Data de nascimento <small>(opcional)</small></span><input name="nascimento" type="date"></label>
               <label>E-mail<input name="email" disabled></label>
@@ -1791,7 +1791,7 @@ body.modo-campanha .topo .nome b,body.modo-campanha .topo .nome small{background
           <label>E-mail<input name="email" type="email" autocomplete="email" maxlength="254" required></label>
           <div class="vis-2 vis-cel">
             <label>Celular com DDD<input name="telefone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="15" placeholder="(11) 91234-5678" required></label>
-            <label><span>CPF <small>(opcional)</small></span><input name="cpf" inputmode="numeric" maxlength="14" placeholder="000.000.000-00"></label>
+            <label><span>CPF <small>(obrigatório para a etiqueta de envio)</small></span><input name="cpf" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" required></label>
           </div>
           <div class="vis-2">
             <label>CEP<input name="cep" inputmode="numeric" autocomplete="postal-code" maxlength="9" placeholder="00000-000" required></label>
@@ -3150,7 +3150,7 @@ function soNum(v){ return String(v||'').replace(/\D/g,''); }
 function fmtCPF(v){ v=soNum(v).slice(0,11); return v.replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d{1,2})$/,'$1-$2'); }
 function fmtTel(v){ v=soNum(v).slice(0,11); return v.length>10?v.replace(/(\d{2})(\d{5})(\d{0,4})/,'($1) $2-$3'):v.replace(/(\d{2})(\d{4})(\d{0,4})/,'($1) $2-$3').replace(/-$/,''); }
 function fmtCEP(v){ v=soNum(v).slice(0,8); return v.replace(/(\d{5})(\d)/,'$1-$2'); }
-function perfilOk(p){ return !!(p&&p.nome&&p.telefone&&p.cep&&p.logradouro&&p.numero&&p.bairro&&p.cidade&&p.uf); }
+function perfilOk(p){ return !!(p&&p.nome&&p.telefone&&p.cpf&&p.cep&&p.logradouro&&p.numero&&p.bairro&&p.cidade&&p.uf); }
 function enderecoTexto(p){ return p.logradouro+', '+p.numero+(p.complemento?' - '+p.complemento:'')+' · '+p.bairro+' · '+p.cidade+'/'+p.uf+' · CEP '+fmtCEP(p.cep); }
 function leDemo(){ try{ var s=localStorage.getItem('hera_perfil_demo'); return s?JSON.parse(s):PERFIL_DEMO; }catch(e){ return PERFIL_DEMO; } }
 function carregaPerfil(){
@@ -3187,7 +3187,7 @@ function abaPainel(qual){
   document.getElementById('conta-h1').textContent=qual==='dados'?'Meus dados':'Meus pedidos';
   if(qual==='dados'){
     var av=document.getElementById('perfil-aviso');
-    av.textContent=PEDE_WHATS?'Bem-vinda! Para terminar seu cadastro, informe seu WhatsApp com DDD. O CPF e o endereço podem ficar para a hora da compra.':querComprar()?'Complete seus dados de entrega para finalizar a compra. Seu carrinho fica guardado.':''; av.className='conta-msg'+((PEDE_WHATS||querComprar())?' ok':'');
+    av.textContent=PEDE_WHATS?'Bem-vinda! Para terminar seu cadastro, informe seu WhatsApp com DDD. O CPF e o endereço podem ficar para a hora da compra, mas são obrigatórios para finalizar.':querComprar()?'Complete seus dados de entrega (CPF incluso) para finalizar a compra. Seu carrinho fica guardado.':''; av.className='conta-msg'+((PEDE_WHATS||querComprar())?' ok':'');
     if(PEDE_WHATS) setTimeout(function(){ var t=document.getElementById('perfil-form').telefone; if(t&&!t.value) t.focus(); },400);
     carregaPerfil().then(function(r){ preencheFormPerfil(r.perfil,document.getElementById('conta-email').textContent); }).catch(function(){});
   }
@@ -3211,9 +3211,10 @@ document.querySelectorAll('[data-aba-painel]').forEach(function(b){ b.addEventLi
       logradouro:f.logradouro.value.trim(),numero:f.numero.value.trim(),complemento:f.complemento.value.trim(),bairro:f.bairro.value.trim(),cidade:f.cidade.value.trim(),uf:f.uf.value,promocoes:f.promocoes.checked};
     var temEnd = !!(d.cep||d.logradouro||d.numero||d.bairro||d.cidade);
     var erro = d.nome.split(/\s+/).length<2 ? 'Digite seu nome completo.' : (d.telefone.length<10||d.telefone.length>11) ? 'Confira o WhatsApp com DDD.' :
-      (d.cpf && d.cpf.length!==11) ? 'Confira o CPF.' :
+      (d.cpf && !cpfOk(d.cpf)) ? 'Confira o CPF.' :
       (temEnd && d.cep.length!==8) ? 'Confira o CEP.' : (temEnd && !(d.logradouro&&d.numero&&d.bairro&&d.cidade&&d.uf)) ? 'Preencha o endereço completo.' : '';
-    // indo pagar: aí o endereço é obrigatório (o CPF é opcional)
+    // indo pagar: aí o CPF e o endereço são obrigatórios (a etiqueta de envio precisa dos dois)
+    if(!erro && querComprar() && !d.cpf) erro='Para finalizar a compra, informe também o CPF: ele é obrigatório para gerar a etiqueta de envio.';
     if(!erro && querComprar() && !temEnd) erro='Para finalizar a compra, preencha também o endereço de entrega.';
     if(erro){ m.textContent=erro; m.className='conta-msg erro'; return; }
     var salva = lojaOnline() ? api('/api/perfil',d) : new Promise(function(ok){ try{ localStorage.setItem('hera_perfil_demo',JSON.stringify(d)); }catch(x){} ok({perfil:d}); });
@@ -3373,7 +3374,8 @@ function leVisitante(){
   if(p.nome.split(' ').length<2) return erro('nome','Digite seu nome completo (nome e sobrenome).');
   if(!emailOk(p.email)) return erro('email','Confira o e-mail: é por ele que chegam a confirmação e a nota fiscal.');
   if(p.telefone.length<10 || p.telefone.length>11) return erro('telefone','Confira o celular com DDD.');
-  if(p.cpf && !cpfOk(p.cpf)) return erro('cpf','Confira o CPF digitado (ou deixe o campo em branco: ele é opcional).');
+  if(!p.cpf) return erro('cpf','Informe o CPF: ele é obrigatório para gerar a etiqueta de envio.');
+  if(!cpfOk(p.cpf)) return erro('cpf','Confira o CPF digitado.');
   if(p.cep.length!==8) return erro('cep','Confira o CEP (8 números).');
   if(!p.numero) return erro('numero','Digite o número do endereço (ou S/N).');
   if(!p.logradouro) return erro('logradouro','Digite o nome da rua.');
