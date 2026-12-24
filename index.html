@@ -829,7 +829,7 @@ a.btn-avise .ico{width:16px;height:16px;flex:0 0 auto}
 .vis-form label small{display:inline;font-weight:400;color:#8a7a7f;font-size:11.5px}
 .vis-form input:not([type=checkbox]){min-height:44px;padding:0 12px;border:1px solid var(--linha);border-radius:8px;font:inherit;font-size:16px;font-weight:400;color:var(--texto,#2a1a1f);background:#fff;width:100%;box-sizing:border-box}
 .vis-form input:focus{outline:2px solid var(--carmim);outline-offset:1px}
-.vis-form input.invalido{border-color:#b3261e;background:#fff7f6}
+.vis-form input.invalido,.perfil-form input.invalido{border-color:#b3261e;background:#fff7f6}
 .vis-2{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}
 .vis-end{display:flex;flex-direction:column;gap:10px}
 .vis-end[hidden]{display:none}
@@ -3189,13 +3189,19 @@ function abaPainel(qual){
     var av=document.getElementById('perfil-aviso');
     av.textContent=PEDE_WHATS?'Bem-vinda! Para terminar seu cadastro, informe seu WhatsApp com DDD. O CPF e o endereço podem ficar para a hora da compra, mas são obrigatórios para finalizar.':querComprar()?'Complete seus dados de entrega (CPF incluso) para finalizar a compra. Seu carrinho fica guardado.':''; av.className='conta-msg'+((PEDE_WHATS||querComprar())?' ok':'');
     if(PEDE_WHATS) setTimeout(function(){ var t=document.getElementById('perfil-form').telefone; if(t&&!t.value) t.focus(); },400);
-    carregaPerfil().then(function(r){ preencheFormPerfil(r.perfil,document.getElementById('conta-email').textContent); }).catch(function(){});
+    carregaPerfil().then(function(r){
+      preencheFormPerfil(r.perfil,document.getElementById('conta-email').textContent);
+      if(querComprar() && r.perfil && !r.perfil.cpf){
+        av.textContent='Falta seu CPF: ele é obrigatório para finalizar a compra (nota fiscal e etiqueta de envio).'; av.className='conta-msg ok';
+        setTimeout(function(){ var c=document.getElementById('perfil-form').cpf; if(c){ c.classList.add('invalido'); c.focus(); } },400);
+      }
+    }).catch(function(){});
   }
 }
 document.querySelectorAll('[data-aba-painel]').forEach(function(b){ b.addEventListener('click',function(){ abaPainel(b.dataset.abaPainel); }); });
 (function(){
   var f=document.getElementById('perfil-form');
-  f.cpf.addEventListener('input',function(){ this.value=fmtCPF(this.value); });
+  f.cpf.addEventListener('input',function(){ this.value=fmtCPF(this.value); this.classList.remove('invalido'); });
   f.telefone.addEventListener('input',function(){ this.value=fmtTel(this.value); });
   var ultimoCep='';
   function cepMudou(){
